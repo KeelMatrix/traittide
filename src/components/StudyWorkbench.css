@@ -1,0 +1,29 @@
+.study-workbench { min-width: 0; display: grid; gap: .8rem; }
+.study-workbench p { line-height: 1.6; color: var(--muted); }
+.study-workbench fieldset { margin: 0; padding: 1rem; min-width: 0; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: .8rem; }
+.study-workbench fieldset > button { justify-self: start; }
+.study-workbench legend, .study-workbench caption { color: var(--muted); }
+.study-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: .65rem; }
+.study-fields label, .study-actions label { display: grid; gap: .35rem; min-width: 0; }
+.study-workbench .study-checkbox { display: flex; align-items: center; gap: .5rem; }
+.study-workbench .study-checkbox input { width: auto; }
+.study-actions, .notebook-tabs { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+.study-actions input { max-width: 18rem; }
+.study-progress { display: grid; gap: .5rem; }
+.study-progress progress { width: 100%; accent-color: var(--lime); }
+.study-table-scroll { overflow-x: auto; min-width: 0; border: 1px solid var(--line); border-radius: 6px; }
+.study-table-scroll:focus-visible { outline: 2px solid var(--lime); }
+.study-table-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; text-align: left; }
+.study-table-scroll caption { text-align: left; padding: .7rem; }
+.study-table-scroll th, .study-table-scroll td { padding: .55rem .65rem; border-bottom: 1px solid var(--line); }
+.study-table-scroll td { white-space: nowrap; }
+.study-plot { display: grid; gap: .35rem; }
+.study-axis { display: flex; justify-content: space-between; color: var(--muted); }
+.study-bar-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(40px, 3fr) minmax(5ch, max-content); align-items: center; gap: .55rem; }
+.study-plot select { max-width: 18rem; display: block; margin: .3rem 0; }
+.study-bar-track { background: #29352e; height: .6rem; border-radius: 4px; }
+.study-bar-track i { background: var(--lime); display: block; height: 100%; border-radius: inherit; }
+.study-bar-track i[data-condition=mutation-disabled] { background: var(--teal); }
+.study-bar-track i[data-condition=isogenic] { background: #a4aeb1; }
+.notebook-tabs { margin-bottom: 1rem; }
+.notebook-tabs button[aria-pressed=true] { border-color: var(--lime); color: var(--lime); }

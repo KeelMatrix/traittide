@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from 'react';
+import { parseStudy, StudyRunner, type StudySetup, type StudyReport } from './experiments/Study';
+import type { StudyCommand, StudyUpdate } from './workers/StudyWorker';
+
+const STORAGE = 'traittide.study.v1';
+interface View {
+  report?: StudyReport; running: boolean; cancelling?: boolean; ticks: number; error?: string; notice?: string;
+}
+interface ActiveStudy {
+  worker: Worker;
+  id: number;
+  cancelTimer?: ReturnType<typeof setTimeout>;
+}
+function initial(): View {
+  try {
+    const stored = localStorage.getItem(STORAGE);
+    if (stored) {
+      const report = parseStudy(stored);
+      return { report, running: false, ticks: report.runs.length * report.setup.ticks };
+    }
+  } catch { return { running: false, ticks: 0, error: 'The saved study could not be loaded. Import a report or start a new study.' }; }
+  return { running: false, ticks: 0 };
+}
+
+export function useStudy() {
+  const [view, setView] = useState(initial);
+  const active = useRef<ActiveStudy | null>(null);
+  const id = useRef(0);
+  useEffect(() => () => {
+    const job = active.current;
+    if (!job) return;
+    active.current = null;
+    clearTimeout(job.cancelTimer);
+    job.worker.terminate();
+  }, []);
+  useEffect(() => {
+    const report = view.report;
+    if (!report) return;
+    const save = () => {
+      try { localStorage.setItem(STORAGE, JSON.stringify(report)); }
+      catch { setView(old => ({ ...old, notice: old.notice ?? 'Browser storage is full or unavailable. Export JSON to keep these results.' })); }
+    };
+    if (!view.running) { save(); return; }
+    const checkpoint = setTimeout(save, 750);
+    return () => clearTimeout(checkpoint);
+  }, [view.report, view.running]);
+
+  function start(setup: StudySetup, expected?: StudyReport) {
+    if (active.current) return;
+    try {
+      let report = new StudyRunner(setup).report;
+      const worker = new Worker(new URL('./workers/StudyWorker.ts', import.meta.url), { type: 'module' });
+      const job: ActiveStudy = { worker, id: ++id.current };
+      active.current = job;
+      const stop = () => {
+        if (active.current !== job) return false;
+        active.current = null;
+        clearTimeout(job.cancelTimer);
+        worker.terminate();
+        return true;
+      };
+      let ticks = 0;
+      const fail = (error: string) => {
+        if (!stop()) return;
+        setView({ report: { ...report, status: 'error' }, running: false, ticks, error });
+      };
+      worker.onerror = event => fail(event.message || 'Study worker failed. Start again to retry.');
+      worker.onmessageerror = () => fail('Study worker returned an invalid message.');
+      worker.onmessage = ({ data }: MessageEvent<StudyUpdate>) => {
+        if (active.current !== job || data.id !== job.id || data.startIndex !== report.runs.length) return;
+        const runs = [...report.runs, ...data.runs];
+        ticks = data.ticks;
+        const mismatch = expected && runs.some((run, index) => index < expected.runs.length &&
+          run.result.stateHash !== expected.runs[index].result.stateHash);
+        if (mismatch) { fail('Reproduction disagrees with a saved fingerprint.'); return; }
+        if (data.runs.length || data.status !== report.status) report = { ...report, runs, status: data.status };
+        const running = data.status === 'incomplete';
+        if (!running) stop();
+        setView(previous => ({ report, running, cancelling: running && previous.cancelling, ticks, error: data.error,
+          notice: expected && data.status === 'completed' ? `Verified ${expected.runs.length} saved fingerprints.` : undefined }));
+      };
+      setView({ report, running: true, ticks: 0 });
+      try { worker.postMessage({ type: 'start', id: job.id, setup: report.setup } satisfies StudyCommand); }
+      catch { fail('Unable to send the study configuration.'); }
+    } catch (error) { setView(old => ({ ...old, error: error instanceof Error ? error.message : String(error) })); }
+  }
+  function cancel() {
+    const job = active.current;
+    if (!job || job.cancelTimer) return;
+    setView(old => ({ ...old, cancelling: true }));
+    function terminate() {
+      if (active.current !== job) return;
+      active.current = null;
+      clearTimeout(job!.cancelTimer);
+      job!.worker.terminate();
+      setView(old => ({ ...old, running: false, cancelling: false, report: old.report && { ...old.report, status: 'cancelled' } }));
+    }
+    job.cancelTimer = setTimeout(terminate, 2000);
+    try { job.worker.postMessage({ type: 'cancel', id: job.id } satisfies StudyCommand); }
+    catch { terminate(); }
+  }
+  function importReport(text: string): StudyReport | undefined {
+    if (active.current) return;
+    try {
+      const report = parseStudy(text);
+      setView({ report, running: false, ticks: report.runs.length * report.setup.ticks });
+      return report;
+    } catch (error) {
+      setView(old => ({ ...old, error: `Study import failed. ${error instanceof Error ? error.message : String(error)}` }));
+    }
+  }
+  return { ...view, start, cancel, importReport };
+}

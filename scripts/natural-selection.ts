@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { ExperimentConfig } from '../src/engine/types';
 import { presetConfig, validateConfig } from '../src/experiments/config';
 import { naturalSelectionCSV, runNaturalSelection } from '../src/experiments/NaturalSelection';
+import { StudyRunner, parseStudySeeds, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
 
 export const NATURAL_SELECTION_HELP = `TraitTide hereditary ecology experiments
 
@@ -11,6 +12,7 @@ Usage: npm.cmd run natural-selection -- [options]
   --scenario NAME          balanced, scarcity, predators, cooperation
                            (default: balanced)
   --seed N                 Ecology seed, 0–4294967295 (default: 42)
+  --seeds LIST             Run a paired study with 1–12 distinct comma-separated seeds
   --ticks N                Ticks per condition, 1–180000 (default: 18000)
   --population N           Initial agents, 1–500 (default: 240)
   --founder-spread X       Founder perturbation, 0–0.5 (default: 0.2)
@@ -24,6 +26,7 @@ Usage: npm.cmd run natural-selection -- [options]
   --max-work N             Total ticks across conditions, 1–1000000
                            (default: 100000)
   --output FILE            JSON report (default: output/natural-selection.json)
+  --stdout                 Print JSON to stdout instead of writing a report file
   --csv FILE               Optional evolutionary time-series CSV
   --config FILE            Optional importable experiment configuration
   --help, -h               Show this help
@@ -45,10 +48,10 @@ Example:
 `;
 
 const VALUE_FLAGS = new Set([
-  'scenario', 'seed', 'ticks', 'population', 'founder-spread', 'mutation-rate',
+  'scenario', 'seed', 'seeds', 'ticks', 'population', 'founder-spread', 'mutation-rate',
   'mutation-magnitude', 'sample-interval', 'history-limit', 'max-work', 'output', 'csv', 'config',
 ]);
-const BOOLEAN_FLAGS = new Set(['compare', 'isogenic']);
+const BOOLEAN_FLAGS = new Set(['compare', 'isogenic', 'stdout']);
 
 export interface NaturalSelectionArguments {
   help: boolean;
@@ -61,6 +64,8 @@ export interface NaturalSelectionArguments {
   output: string;
   csv?: string;
   configuration?: string;
+  study?: StudySetup;
+  stdout: boolean;
 }
 
 function integer(value: string, name: string, minimum: number, maximum: number): number {
@@ -114,7 +119,7 @@ export function parseNaturalSelectionArgs(args: readonly string[]): NaturalSelec
   config.seed = integer(values.get('seed') ?? '42', 'seed', 0, 4_294_967_295);
   config.agents.population = integer(values.get('population') ?? '240', 'population', 1, 500);
   config.simulation.sampleInterval = integer(values.get('sample-interval') ?? '300', 'sample-interval', 1, 3000);
-  config.simulation.historyLimit = integer(values.get('history-limit') ?? '600', 'history-limit', 2, 5000);
+  config.simulation.historyLimit = integer(values.get('history-limit') ?? (values.has('seeds') ? '160' : '600'), 'history-limit', 2, 5000);
   config.controllers.forager = {
     id: 'heritable-forager',
     parameters: {
@@ -125,7 +130,9 @@ export function parseNaturalSelectionArgs(args: readonly string[]): NaturalSelec
   };
   const ticks = integer(values.get('ticks') ?? '18000', 'ticks', 1, 180_000);
   const maxWork = integer(values.get('max-work') ?? '100000', 'max-work', 1, 1_000_000);
-  const compare = values.has('compare'), isogenic = values.has('isogenic');
+  if (values.has('seed') && values.has('seeds')) throw new Error('Use --seed or --seeds, not both.');
+  const seeds = values.has('seeds') ? parseStudySeeds(values.get('seeds')!) : undefined;
+  const compare = values.has('compare') || !!seeds, isogenic = values.has('isogenic');
   if (isogenic && !compare) throw new Error('--isogenic requires --compare.');
   if (compare && config.controllers.forager.parameters.mutationRate === 0) {
     throw new Error('--compare requires a positive mutation rate for the enabled condition.');
@@ -133,15 +140,17 @@ export function parseNaturalSelectionArgs(args: readonly string[]): NaturalSelec
   if (compare && config.controllers.forager.parameters.mutationMagnitude === 0) {
     throw new Error('--compare requires a positive mutation magnitude for the enabled condition.');
   }
-  const plannedWork = ticks * (compare ? isogenic ? 3 : 2 : 1);
+  const plannedWork = ticks * (seeds?.length ?? 1) * (compare ? isogenic ? 3 : 2 : 1);
   if (plannedWork > maxWork) throw new Error(`Planned work ${plannedWork} ticks exceeds --max-work ${maxWork}.`);
-  const output = values.get('output') ?? 'output/natural-selection.json';
+  if (values.has('stdout') && values.has('output')) throw new Error('Use --stdout or --output, not both.');
+  const output = values.get('output') ?? (seeds ? 'output/study.json' : 'output/natural-selection.json');
   const csv = values.get('csv'), configuration = values.get('config');
   const paths = [output, csv, configuration].filter((path): path is string => path !== undefined);
   if (new Set(paths.map(path => resolve(path).toLowerCase())).size !== paths.length) {
     throw new Error('--output, --csv, and --config paths must differ.');
   }
-  return { help, config: validateConfig(config), ticks, compare, isogenic, maxWork, plannedWork, output, csv, configuration };
+  const study = seeds && validateStudySetup({ config, seeds, ticks, isogenic });
+  return { help, config: validateConfig(config), ticks, compare, isogenic, maxWork, plannedWork, output, csv, configuration, study, stdout: values.has('stdout') };
 }
 
 async function save(path: string, contents: string): Promise<void> {
@@ -153,21 +162,42 @@ async function main(): Promise<void> {
   const args = parseNaturalSelectionArgs(process.argv.slice(2));
   if (args.help) { process.stdout.write(NATURAL_SELECTION_HELP); return; }
   process.stderr.write(`Sequential hereditary ecology: ${args.plannedWork} simulation ticks across ${args.plannedWork / args.ticks} condition(s).\n`);
+  if (args.study) {
+    const runner = new StudyRunner(args.study);
+    const cancel = () => runner.stop('cancelled');
+    process.once('SIGINT', cancel);
+    try {
+      while (runner.report.status === 'incomplete') {
+        runner.advance(24);
+        await new Promise<void>(done => setImmediate(done));
+      }
+      const json = JSON.stringify(runner.report, null, 2) + '\n';
+      if (args.stdout) process.stdout.write(json);
+      else await save(args.output, json);
+      if (args.csv) await save(args.csv, studyCSV(runner.report));
+      if (args.configuration) await save(args.configuration, JSON.stringify(args.study.config, null, 2) + '\n');
+      process.stderr.write(`Study ${runner.report.status}. ${runner.doneTicks}/${runner.totalTicks} ticks completed.\n`);
+      if (runner.report.status === 'cancelled') process.exitCode = 130;
+    } finally { process.removeListener('SIGINT', cancel); }
+    return;
+  }
   const report = runNaturalSelection(args.config, args.ticks, { compare: args.compare, isogenic: args.isogenic });
-  await save(args.output, `${JSON.stringify(report, null, 2)}\n`);
+  if (args.stdout) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  else await save(args.output, `${JSON.stringify(report, null, 2)}\n`);
   if (args.csv) await save(args.csv, naturalSelectionCSV(report));
   if (args.configuration) await save(args.configuration, `${JSON.stringify(args.config, null, 2)}\n`);
   for (const condition of report.conditions) {
     const { summary, stateHash, genetics } = condition.result;
-    process.stdout.write(
+    (args.stdout ? process.stderr : process.stdout).write(
       `${condition.name}: population ${summary.population}; births ${summary.births}; deaths ${summary.deaths}; hash ${stateHash}.\n`
       + (genetics ? `  Heritable foragers ${genetics.final.population}; diversity ${genetics.initial.diversity.toFixed(8)} → ${genetics.final.diversity.toFixed(8)}; living lineages ${genetics.final.livingLineages}; extinct ${genetics.final.extinctLineages}; maximum generation ${genetics.final.maxGeneration}; heritable births ${genetics.final.heritableBirths}; mutated offspring ${genetics.final.mutatedOffspring}.\n` : ''),
     );
   }
-  process.stdout.write(`JSON report: ${resolve(args.output)}\n`);
-  if (args.csv) process.stdout.write(`Time-series CSV: ${resolve(args.csv)}\n`);
-  if (args.configuration) process.stdout.write(`Importable configuration: ${resolve(args.configuration)}\n`);
-  process.stdout.write('Gene-frequency and population changes alone do not demonstrate beneficial adaptation.\n');
+  const diagnostics = args.stdout ? process.stderr : process.stdout;
+  if (!args.stdout) diagnostics.write(`JSON report: ${resolve(args.output)}\n`);
+  if (args.csv) diagnostics.write(`Time-series CSV: ${resolve(args.csv)}\n`);
+  if (args.configuration) diagnostics.write(`Importable configuration: ${resolve(args.configuration)}\n`);
+  diagnostics.write('Gene-frequency and population changes alone do not demonstrate beneficial adaptation.\n');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

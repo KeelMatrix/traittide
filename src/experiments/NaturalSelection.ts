@@ -29,39 +29,58 @@ function fingerprint(value: unknown): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-export function runNaturalSelection(
-  input: ExperimentConfig, ticks: number, options: { compare?: boolean; isogenic?: boolean } = {},
-): NaturalSelectionReport {
+interface NaturalConfiguration { name: NaturalSelectionCondition['name']; config: ExperimentConfig }
+interface InitialState { environment: string; founders: string }
+
+export function naturalConfigurations(input: ExperimentConfig, compare = false, isogenic = false): NaturalConfiguration[] {
   const config = validateConfig(input);
   if (config.controllers.forager.id !== 'heritable-forager') throw new Error('Natural-selection experiments require heritable-forager.');
-  if (!Number.isInteger(ticks) || ticks < 1 || ticks > 180000) throw new Error('Natural-selection ticks must be an integer from 1 to 180,000.');
-  if (options.isogenic && !options.compare) throw new Error('The isogenic control requires --compare.');
+  if (isogenic && !compare) throw new Error('The isogenic control requires --compare.');
   if (config.agents.population > 500 || config.simulation.maxPopulation > 2000) throw new Error('Natural-selection runs support at most 500 initial agents and a population cap of 2,000.');
   const parameters = validateGeneticsParameters(config.controllers.forager.parameters);
-  if (options.compare && parameters.mutationRate === 0) throw new Error('--compare requires a positive mutation rate for the enabled condition.');
-  if (options.compare && parameters.mutationMagnitude === 0) throw new Error('--compare requires a positive mutation magnitude for the enabled condition.');
-  const configurations: { name: NaturalSelectionCondition['name']; config: ExperimentConfig }[] = [{ name: options.compare ? 'mutation-enabled' : 'configured', config }];
-  if (options.compare) {
+  if (compare && parameters.mutationRate === 0) throw new Error('--compare requires a positive mutation rate for the enabled condition.');
+  if (compare && parameters.mutationMagnitude === 0) throw new Error('--compare requires a positive mutation magnitude for the enabled condition.');
+  const configurations: NaturalConfiguration[] = [{ name: compare ? 'mutation-enabled' : 'configured', config }];
+  if (compare) {
     const control = cloneConfig(config); control.controllers.forager.parameters.mutationRate = 0;
     configurations.push({ name: 'mutation-disabled', config: control });
-    if (options.isogenic) {
-      const isogenic = cloneConfig(control); isogenic.controllers.forager.parameters.founderSpread = 0;
-      configurations.push({ name: 'isogenic', config: isogenic });
+    if (isogenic) {
+      const identicalFounders = cloneConfig(control); identicalFounders.controllers.forager.parameters.founderSpread = 0;
+      configurations.push({ name: 'isogenic', config: identicalFounders });
     }
   }
-  const createdAt = new Date().toISOString();
-  let referenceEnvironment: string | undefined, referenceFounders: string | undefined;
-  const conditions = configurations.map((condition, index): NaturalSelectionCondition => {
-    const simulation = new Simulation(condition.config), initial = simulation.geneticsState()!;
+  return configurations;
+}
+
+export function prepareNaturalCondition(condition: NaturalConfiguration, reference?: InitialState) {
+    const simulation = new Simulation(condition.config), genetics = simulation.geneticsState()!;
     // Compare actual state, not only hashes, before running the experimental pair.
-    const environment = JSON.stringify({ food: simulation.world.food, obstacles: simulation.world.obstacles, random: simulation.random.state,
-      agents: simulation.agents.map(agent => ({ ...agent, traits: { ...agent.traits, genome: undefined } })) });
-    const founders = JSON.stringify(initial.founders);
-    if (index === 0) { referenceEnvironment = environment; referenceFounders = founders; }
-    if (index === 1 && (environment !== referenceEnvironment || founders !== referenceFounders)) throw new Error('Mutation control does not share the exact initial environment and founder genomes.');
-    if (index === 2 && environment !== referenceEnvironment) throw new Error('Isogenic control does not share the exact initial environment.');
-    simulation.step(ticks);
-    return { name: condition.name, result: simulation.result(createdAt), initialEnvironmentHash: fingerprint(JSON.parse(environment)), founderGenomeHash: fingerprint(initial.founders) };
+    const environment = { food: simulation.world.food, obstacles: simulation.world.obstacles, random: simulation.random.state,
+      agents: simulation.agents.map(agent => ({ ...agent, traits: { ...agent.traits, genome: undefined } })) };
+    const initial = { environment: JSON.stringify(environment), founders: JSON.stringify(genetics.founders) };
+    if (reference && (initial.environment !== reference.environment ||
+        (condition.name === 'mutation-disabled' && initial.founders !== reference.founders))) {
+      throw new Error('Control does not match the required initial environment or founder genomes.');
+    }
+    const initialEnvironmentHash = fingerprint(environment), founderGenomeHash = fingerprint(genetics.founders);
+    return { simulation, initial, initialEnvironmentHash, founderGenomeHash,
+      finish: (createdAt: string): NaturalSelectionCondition => ({
+        name: condition.name, result: simulation.result(createdAt), initialEnvironmentHash, founderGenomeHash,
+      }) };
+}
+
+export function runNaturalSelection(
+  config: ExperimentConfig, ticks: number, options: { compare?: boolean; isogenic?: boolean } = {},
+): NaturalSelectionReport {
+  if (!Number.isInteger(ticks) || ticks < 1 || ticks > 180000) throw new Error('Natural-selection ticks must be an integer from 1 to 180,000.');
+  const configurations = naturalConfigurations(config, options.compare, options.isogenic);
+  const createdAt = new Date().toISOString();
+  let reference: InitialState | undefined;
+  const conditions = configurations.map((condition, index) => {
+    const prepared = prepareNaturalCondition(condition, reference);
+    if (index === 0) reference = prepared.initial;
+    prepared.simulation.step(ticks);
+    return prepared.finish(createdAt);
   });
   return {
     format: 'traittide-natural-selection', version: 1, createdAt, engineVersion: ENGINE_VERSION, geneticsVersion: GENETICS_VERSION,

@@ -14,6 +14,7 @@ import { BUILTIN_CONTROLLERS } from './agents/controllers';
 import { ENGINE_VERSION } from './engine/Simulation';
 import { LineageObservatory } from './components/LineageObservatory';
 import { freezeAgentStrategy } from './analytics/LineageResearch';
+import { useStudy } from './useStudy';
 
 const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 function browserConfig(input: ExperimentConfig): ExperimentConfig {
@@ -23,6 +24,7 @@ function browserConfig(input: ExperimentConfig): ExperimentConfig {
 }
 export default function App() {
   const { snapshot, status, error, epoch, connection } = useSimulation();
+  const study = useStudy();
   const [draft, setDraft] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
   const [activeConfig, setActiveConfig] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
   const [selectedId, setSelectedId] = useState<number | null>(null), [follow, setFollow] = useState(false);
@@ -45,7 +47,7 @@ export default function App() {
     if (!showExperiments && !showHelp) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-    const focusable = () => [...(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]') ?? [])];
+    const focusable = () => [...(dialog?.querySelectorAll<HTMLElement>('button, input, select, a[href], [tabindex="0"]') ?? [])].filter(item => !item.matches(':disabled') && item.getClientRects().length > 0);
     focusable()[0]?.focus();
     const trap = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); setShowExperiments(false); setShowHelp(false); }
@@ -87,7 +89,8 @@ export default function App() {
       send({ type: 'batch', config, ticks, commands: result?.commands });
     } catch (e) { setLocalError((e as Error).message); }
   };
-  const displayedError = localError ?? error, metrics = snapshot?.metrics, busy = status.batchRemaining > 0;
+  const displayedError = connection === 'failed' ? (error ?? localError) : (localError ?? error);
+  const metrics = snapshot?.metrics, busy = status.batchRemaining > 0;
   return <div className="app-shell">
     <header className="app-header"><a className="brand" href="#" aria-label="TraitTide home"><span className="brand-symbol"><Activity size={23}/></span><strong>Trait<span>Tide</span></strong><span className="version-chip">RESEARCH SANDBOX</span></a><nav aria-label="Workspace"><button className={!showExperiments ? 'nav-active' : ''} onClick={() => setShowExperiments(false)}><Leaf size={15}/> Sandbox</button><button className={showExperiments ? 'nav-active' : ''} onClick={() => setShowExperiments(true)}><FlaskConical size={15}/> Experiments <span className="count-chip">{runs.length}</span></button></nav><div className="header-right"><span className="local-badge"><span className="tiny-dot"/> LOCAL ENGINE</span><button className="icon-button" aria-label="Help and shortcuts" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button></div></header>
     <div className="workspace-heading"><div><div className="breadcrumb">WORKSPACE <ChevronRight size={11}/> ECOSYSTEM LAB</div><h1>Life, from simple rules.<span>Observe. Experiment. Discover.</span></h1></div><div className="workspace-actions"><button className="secondary" onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={15}/> Import</button><button className="secondary" title="Download current run with configuration, metrics, and command log" onClick={() => exportData('json')} disabled={!snapshot}><ArrowDownToLine size={15}/> Export</button><button className="primary" onClick={() => exportData('save')} disabled={!snapshot}><Save size={15}/> Save run</button></div></div>
@@ -117,7 +120,7 @@ export default function App() {
       {metrics && <AgentInspector agent={snapshot!.agents.find(a => a.id === selectedId)} selectedId={selectedId} metrics={metrics} agents={snapshot!.agents} onSelect={setSelectedId} follow={follow} onFollow={() => setFollow(v => !v)}/>}
     </main>
     <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed Δt {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
-    {showExperiments && <ExperimentPanel runs={runs} config={draft} busy={busy} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); setRuns(next); try { storeRuns(next); } catch (e) { setLocalError((e as Error).message); } }}/ >}
+    {showExperiments && <ExperimentPanel study={study} runs={runs} config={draft} busy={busy} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); setRuns(next); try { storeRuns(next); } catch (e) { setLocalError((e as Error).message); } }}/ >}
     {showHelp && <div className="modal-backdrop" onClick={() => setShowHelp(false)}><section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="eyebrow">WELCOME TO TRAITTIDE</span><h2 id="help-title">A world worth observing.</h2></div><button className="icon-button" aria-label="Close help" onClick={() => setShowHelp(false)}><X size={18}/></button></div><p>Agents see only nearby entities, act through fixed policies, and compete for finite energy. Food regrows; movement costs energy; successful parents split their reserves with offspring.</p><div className="help-grid"><div><Leaf size={20}/><h3>Follow a life</h3><p>Click an agent to inspect its decisions. Use the target button to follow it. Drag the world to pan and scroll to zoom.</p></div><div><FlaskConical size={20}/><h3>Ask a question</h3><p>Choose a scenario or edit parameters. Apply & restart begins a new seeded run. Live changes are recorded without restarting.</p></div><div><Save size={20}/><h3>Keep the evidence</h3><p>Save runs to compare outcomes. JSON includes initial configuration, command history, metrics, and a deterministic state fingerprint.</p></div><div><CirclePause size={20}/><h3>Take your time</h3><p>Pause, step, or accelerate. Speed changes how many fixed ticks run, never the simulation rules.</p></div></div><div className="shortcut-row"><span><kbd>Space</kbd> Pause / resume</span><span><kbd>.</kbd> Step</span><span><kbd>R</kbd> Restart</span><span><kbd>N</kbd> New seed</span><span><kbd>Esc</kbd> Deselect</span></div><p className="parameter-note">Foragers flee hunters; cooperators share surplus energy and local food information; hunters pursue prey; random agents wander. These policies are hard-coded. Clustering, population change, and extinctions arise from their interactions.</p><button className="primary" onClick={() => setShowHelp(false)}>Start exploring <ArrowUpRight size={15}/></button></section></div>}
   </div>;
 }
