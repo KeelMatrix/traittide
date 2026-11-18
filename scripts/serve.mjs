@@ -8,12 +8,13 @@ const { values } = parseArgs({ options: {
   host: { type: 'string', default: '127.0.0.1' },
   port: { type: 'string', default: '4173' },
   base: { type: 'string', default: process.env.TRAITTIDE_BASE ?? '/' },
+  root: { type: 'string', default: 'dist' },
 } });
 const base = values.base;
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base) || !/^\d+$/.test(values.port) || +values.port > 65535) {
   throw new Error('Use a slash-delimited base path and a valid port.');
 }
-const root = resolve('dist');
+const root = resolve(values.root);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
