@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import type { ExperimentConfig } from '../engine/types';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import { cloneConfig, PRESETS, presetConfig } from '../experiments/config';
@@ -30,6 +30,8 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   const [params, setParams] = useState<Record<string, number>>(study.report?.setup.config.controllers.forager.parameters ?? { ...DEFAULT_GENETICS_PARAMETERS });
   const [isogenic, setIsogenic] = useState(study.report?.setup.isogenic ?? false);
   const { report, running } = study;
+  const { invalidateImport } = study;
+  useLayoutEffect(() => invalidateImport, [invalidateImport]);
   const aggregate = useMemo(() => report && aggregateStudy(report), [report]);
   const [configError, setConfigError] = useState('');
   const [plotMetric, setPlotMetric] = useState<'population' | 'foragers' | 'diversity'>('population');
@@ -92,16 +94,12 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
     {study.error && <p role="alert">{study.error}</p>}
     {study.notice && <p role="status">{study.notice}</p>}
     <div className="study-actions">
-      <label>Import study JSON<input type="file" accept=".json,application/json" disabled={running} onChange={async event => {
+      <label>Import study JSON<input type="file" accept=".json,application/json" disabled={running} onChange={event => {
         const input = event.currentTarget, file = input.files?.[0];
         input.value = '';
-        if (!file) return;
-        try {
-          if (file.size > STUDY_LIMITS.bytes) throw new Error('Study exceeds the 20 MB import limit.');
-          const imported = study.importReport((await file.text()).replace(/^\uFEFF/, ''));
-          if (imported) load(imported.setup);
-        } catch (error) { setConfigError(error instanceof Error ? error.message : String(error)); }
+        if (file) void study.importFile(file, load);
       }}/></label>
+      {study.importing && <span role="status">Reading study file…</span>}
       {running && <button className="secondary" disabled={study.cancelling} onClick={study.cancel}>{study.cancelling ? 'Cancelling…' : 'Cancel study'}</button>}
       {report && <>
         <button className="secondary small" onClick={() => download('traittide-study.json', JSON.stringify(report, null, 2))}>Export study JSON</button>

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { parseStudy, StudyRunner, type StudySetup, type StudyReport } from './experiments/Study';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { parseStudy, STUDY_LIMITS, StudyRunner, type StudySetup, type StudyReport } from './experiments/Study';
 import type { StudyCommand, StudyUpdate } from './workers/StudyWorker';
 
 const STORAGE = 'traittide.study.v1';
 interface View {
-  report?: StudyReport; running: boolean; cancelling?: boolean; ticks: number; error?: string; notice?: string;
+  report?: StudyReport; running: boolean; cancelling?: boolean; importing?: boolean;
+  ticks: number; error?: string; notice?: string;
 }
 interface ActiveStudy {
   worker: Worker;
@@ -26,7 +27,13 @@ export function useStudy() {
   const [view, setView] = useState(initial);
   const active = useRef<ActiveStudy | null>(null);
   const id = useRef(0);
+  const selection = useRef(0);
+  const invalidateImport = useCallback(() => {
+    selection.current++;
+    setView(old => old.importing ? { ...old, importing: false } : old);
+  }, []);
   useEffect(() => () => {
+    selection.current++;
     const job = active.current;
     if (!job) return;
     active.current = null;
@@ -47,6 +54,7 @@ export function useStudy() {
 
   function start(setup: StudySetup, expected?: StudyReport) {
     if (active.current) return;
+    invalidateImport();
     try {
       let report = new StudyRunner(setup).report;
       const worker = new Worker(new URL('./workers/StudyWorker.ts', import.meta.url), { type: 'module' });
@@ -99,15 +107,21 @@ export function useStudy() {
     try { job.worker.postMessage({ type: 'cancel', id: job.id } satisfies StudyCommand); }
     catch { terminate(); }
   }
-  function importReport(text: string): StudyReport | undefined {
+  async function importFile(file: Pick<File, 'size' | 'text'>, accepted: (setup: StudySetup) => void) {
     if (active.current) return;
+    const selected = ++selection.current;
+    setView(old => ({ ...old, importing: true, error: undefined }));
     try {
-      const report = parseStudy(text);
+      if (file.size > STUDY_LIMITS.bytes) throw new Error('Study exceeds the 20 MB import limit.');
+      const text = await file.text();
+      if (selected !== selection.current || active.current) return;
+      const report = parseStudy(text.replace(/^\uFEFF/, ''));
       setView({ report, running: false, ticks: report.runs.length * report.setup.ticks });
-      return report;
+      accepted(report.setup);
     } catch (error) {
-      setView(old => ({ ...old, error: `Study import failed. ${error instanceof Error ? error.message : String(error)}` }));
+      if (selected !== selection.current || active.current) return;
+      setView(old => ({ ...old, importing: false, error: `Study import failed. ${error instanceof Error ? error.message : String(error)}` }));
     }
   }
-  return { ...view, start, cancel, importReport };
+  return { ...view, start, cancel, importFile, invalidateImport };
 }

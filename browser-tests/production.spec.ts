@@ -135,3 +135,54 @@ test('startup failure can be recovered and narrow notebook keeps keyboard focus'
   await page.getByRole('button', { name: 'Single step', exact: true }).click();
   await expect(page.getByTestId('tick')).toHaveText('1');
 });
+
+test('only the latest study import can update evidence or setup', async ({ page }) => {
+  const seedReport = (seed: number) => {
+    const report = JSON.parse(cli(['scripts/natural-selection.ts', '--scenario', 'cooperation',
+      '--seeds', String(seed), '--population', '12', '--ticks', '10', '--stdout'])) as StudyReport;
+    return Buffer.from(JSON.stringify(report));
+  };
+  const older = seedReport(901), newer = seedReport(902);
+  await page.addInitScript(() => {
+    const pending = new Map<string, () => void>();
+    const original = File.prototype.text;
+    File.prototype.text = function () {
+      if (!this.name.startsWith('held-')) return original.call(this);
+      return new Promise<void>(resolve => pending.set(this.name, resolve)).then(() => original.call(this));
+    };
+    Object.assign(window, { releaseStudyFile: (name: string) => {
+      const release = pending.get(name);
+      if (!release) throw new Error('Expected pending file ' + name);
+      pending.delete(name);
+      release();
+    } });
+  });
+  await ready(page);
+  await openStudy(page);
+  const choose = (name: string, buffer: Buffer) => page.getByLabel('Import study JSON').setInputFiles({ name, mimeType: 'application/json', buffer });
+  const release = (name: string) => page.evaluate(name => (window as unknown as { releaseStudyFile(name: string): void }).releaseStudyFile(name), name);
+  const seeds = page.getByLabel('Study seeds');
+  await choose('held-old.json', older);
+  await expect(page.getByRole('status').filter({ hasText: 'Reading study file' })).toBeVisible();
+  await choose('new.json', newer);
+  await expect(seeds).toHaveValue('902');
+  await release('held-old.json');
+  await choose('broken.json', Buffer.from('{'));
+  await expect(page.getByRole('alert').filter({ hasText: 'Study import failed' })).toBeVisible();
+  await expect(seeds).toHaveValue('902');
+  await expect(page.getByRole('button', { name: 'Export result for seed 902, Mutation enabled' })).toBeVisible();
+
+  await choose('held-vs-start.json', older);
+  await seeds.fill('903');
+  await page.getByRole('button', { name: 'Start new study' }).click();
+  await expect(page.getByRole('button', { name: 'Export result for seed 903, Mutation enabled' })).toBeVisible();
+  await release('held-vs-start.json');
+  await expect(seeds).toHaveValue('903');
+
+  await choose('held-vs-close.json', older);
+  await page.getByRole('button', { name: 'Close experiments' }).click();
+  await release('held-vs-close.json');
+  await openStudy(page);
+  await expect(seeds).toHaveValue('903');
+  await expect(page.getByRole('status').filter({ hasText: 'Reading study file' })).toHaveCount(0);
+});
