@@ -8,7 +8,16 @@ const scope = globalThis as unknown as { onmessage: ((event: MessageEvent<Worker
 let sim: Simulation | null = null, clock: SimulationClock | null = null, epoch = 0;
 let lastTime = performance.now(), lastPublish = 0, perfTime = performance.now(), perfTicks = 0, perfCost = 0, tps = 0, tickMs = 0;
 let batchRemaining = 0, batchTarget = 0, commands: ExternalCommand[] = [], commandIndex = 0;
-const send = (message: WorkerResponse) => scope.postMessage(message);
+let timer: ReturnType<typeof setTimeout> | undefined, job: number | undefined;
+const send = (message: WorkerResponse) => scope.postMessage({ ...message, job });
+function schedule(): void {
+  if (batchRemaining > 0 || (clock && !clock.paused)) {
+    timer ??= setTimeout(pump, 5);
+  } else if (timer !== undefined) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+}
 function publish(): void {
   if (!sim || !clock) return;
   send({ type: 'state', snapshot: sim.snapshot(), status: { paused: clock.paused, speed: clock.speed, tps, tickMs, batchRemaining, batchTarget }, epoch });
@@ -20,6 +29,7 @@ function step(): void {
   const start = performance.now(); sim.step(); perfCost += performance.now() - start; perfTicks++;
 }
 scope.onmessage = ({ data }) => {
+  job = data.job;
   try {
     if (data.type === 'init' || data.type === 'reset' || data.type === 'batch') {
       const next = new Simulation(data.config);
@@ -36,16 +46,20 @@ scope.onmessage = ({ data }) => {
         send({ type: 'complete', result: sim.result() });
       }
     } else if (sim && clock) {
-      if (data.type === 'pause') { batchRemaining = 0; batchTarget = 0; commands = []; clock.setPaused(data.paused); lastTime = performance.now(); }
+      if (data.type === 'pause') { batchRemaining = 0; batchTarget = 0; commands = []; clock.setPaused(data.paused); lastTime = performance.now(); perfTime = lastTime; perfTicks = 0; perfCost = 0; tps = 0; tickMs = 0; }
       else if (data.type === 'speed') clock.setSpeed(data.speed);
       else if (data.type === 'step') { batchRemaining = 0; batchTarget = 0; commands = []; clock.singleStep(step); }
       else if (data.type === 'environment') { if (batchRemaining) throw new Error('Wait for the fixed-length run to finish before changing the environment.'); sim.applyEnvironment(data.values); }
       else if (data.type === 'export') { send({ type: 'result', result: sim.result(), requestId: data.requestId }); return; }
     }
     publish();
-  } catch (error) { send({ type: 'error', message: error instanceof Error ? error.message : String(error) }); }
+  } catch (error) {
+    send({ type: 'error', message: error instanceof Error ? error.message : String(error),
+      fatal: data.type === 'init', requestId: data.type === 'export' ? data.requestId : undefined });
+  } finally { schedule(); }
 };
 function pump(): void {
+  timer = undefined;
   try {
     const now = performance.now();
     if (sim && clock) {
@@ -62,7 +76,6 @@ function pump(): void {
       if (now - lastPublish >= (batchRemaining > 0 ? 180 : clock.paused ? 1000 : clock.speed >= 5 ? 120 : 50)) publish();
     }
     lastTime = now;
-  } catch (error) { clock?.setPaused(true); batchRemaining = 0; send({ type: 'error', message: error instanceof Error ? error.message : String(error) }); publish(); }
-  setTimeout(pump, 5);
+  } catch (error) { clock?.setPaused(true); batchRemaining = 0; send({ type: 'error', fatal: true, message: error instanceof Error ? error.message : String(error) }); }
+  schedule();
 }
-pump();

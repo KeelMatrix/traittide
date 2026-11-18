@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (
-  echo TraitTide requires Node.js 22.12 or newer. Install Node.js, then try again.
+  echo TraitTide requires Node.js 24 or 26. Install Node.js, then try again.
   pause
   exit /b 1
 )

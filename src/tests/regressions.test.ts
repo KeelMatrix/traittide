@@ -169,7 +169,10 @@ describe('actual simulation worker protocol', () => {
     expect(initial.status.paused).toBe(false);
     expect(initial.snapshot.tick).toBe(0);
     send({ type: 'pause', paused: true });
+    expect(vi.getTimerCount()).toBe(0);
+    const idleMessages = messages.length;
     vi.advanceTimersByTime(1000);
+    expect(messages).toHaveLength(idleMessages);
     expect(state().snapshot.tick).toBe(0);
     send({ type: 'step' });
     expect(state().snapshot.tick).toBe(1);
