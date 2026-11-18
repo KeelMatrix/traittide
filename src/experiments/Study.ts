@@ -136,6 +136,17 @@ export const STUDY_METRICS = {
   births: 'Total births', deaths: 'Total deaths', lineages: 'Living lineages', diversity: 'Genome diversity',
 } as const;
 export type StudyMetric = keyof typeof STUDY_METRICS;
+export function completedStudyPairs(report: Pick<StudyReport, 'setup' | 'runs'>) {
+  return report.setup.seeds.flatMap(seed => {
+    const enabled = report.runs.find(row => row.result.config.seed === seed && row.name === 'mutation-enabled');
+    const disabled = report.runs.find(row => row.result.config.seed === seed && row.name === 'mutation-disabled');
+    if (!enabled || !disabled || enabled.initialEnvironmentHash !== disabled.initialEnvironmentHash ||
+        enabled.founderGenomeHash !== disabled.founderGenomeHash) return [];
+    const reference = report.runs.find(row => row.result.config.seed === seed && row.name === 'isogenic' &&
+      row.initialEnvironmentHash === enabled.initialEnvironmentHash);
+    return [{ seed, enabled, disabled, reference }];
+  });
+}
 export function studyValues(run: NaturalSelectionCondition): Record<StudyMetric, number | null> {
   const { summary, genetics } = run.result;
   const genes = genetics!.final;
@@ -143,12 +154,9 @@ export function studyValues(run: NaturalSelectionCondition): Record<StudyMetric,
     births: summary.births, deaths: summary.deaths, lineages: genes.livingLineages, diversity: genes.population ? genes.diversity : null };
 }
 export function aggregateStudy(report: Pick<StudyReport, 'setup' | 'runs'>) {
-  const pairs = report.setup.seeds.flatMap(seed => {
-    const a = report.runs.find(row => row.result.config.seed === seed && row.name === 'mutation-enabled');
-    const b = report.runs.find(row => row.result.config.seed === seed && row.name === 'mutation-disabled');
-    return a && b && a.initialEnvironmentHash === b.initialEnvironmentHash && a.founderGenomeHash === b.founderGenomeHash
-      ? [{ seed, a: studyValues(a), b: studyValues(b) }] : [];
-  });
+  const pairs = completedStudyPairs(report).map(({ seed, enabled, disabled }) => ({
+    seed, a: studyValues(enabled), b: studyValues(disabled),
+  }));
   const metrics = (Object.keys(STUDY_METRICS) as StudyMetric[]).map(key => {
     const differences = pairs.flatMap(({ seed, a, b }) => {
       const x = a[key], y = b[key];

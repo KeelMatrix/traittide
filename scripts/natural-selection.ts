@@ -1,14 +1,17 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, open, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExperimentConfig } from '../src/engine/types';
 import { presetConfig, validateConfig } from '../src/experiments/config';
 import { naturalSelectionCSV, runNaturalSelection } from '../src/experiments/NaturalSelection';
-import { StudyRunner, parseStudySeeds, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
+import { StudyRunner, STUDY_LIMITS, parseStudy, parseStudySeeds, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
+import { compareStudyEvidence, verificationTicks } from '../src/experiments/StudyVerification';
 
 export const NATURAL_SELECTION_HELP = `TraitTide hereditary ecology experiments
 
 Usage: npm.cmd run natural-selection -- [options]
+  --verify FILE            Replay and compare completed conditions in saved study JSON
+                           Use alone. Exit 0 for match, 2 for mismatch, 1 for errors.
   --scenario NAME          balanced, scarcity, predators, cooperation
                            (default: balanced)
   --seed N                 Ecology seed, 0–4294967295 (default: 42)
@@ -158,8 +161,48 @@ async function save(path: string, contents: string): Promise<void> {
   await writeFile(path, contents, 'utf8');
 }
 
+async function verifyStudyFile(path: string) {
+  const file = await open(path, 'r');
+  let saved;
+  try {
+    // Bound the read itself even if another process replaces or grows the file.
+    const bytes = Buffer.alloc(STUDY_LIMITS.bytes + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const { bytesRead } = await file.read(bytes, length, bytes.length - length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    if (length > STUDY_LIMITS.bytes) throw new Error('Study exceeds the 20 MB import limit.');
+    saved = parseStudy(bytes.toString('utf8', 0, length).replace(/^\uFEFF/, ''));
+  } finally { await file.close(); }
+  const runner = new StudyRunner(saved.setup);
+  const target = verificationTicks(saved);
+  const cancel = () => runner.stop('cancelled');
+  process.once('SIGINT', cancel);
+  try {
+    while (runner.doneTicks < target && runner.report.status === 'incomplete') {
+      runner.advance(Math.min(24, target - runner.doneTicks));
+      await new Promise<void>(done => setImmediate(done));
+    }
+    const result = compareStudyEvidence(saved, runner.report);
+    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    process.exitCode = runner.report.status === 'cancelled' ? 130 : result.outcome === 'matched' ? 0 : 2;
+  } finally { process.removeListener('SIGINT', cancel); }
+}
+
 async function main(): Promise<void> {
-  const args = parseNaturalSelectionArgs(process.argv.slice(2));
+  const raw = process.argv.slice(2);
+  const verification = raw.find(arg => arg === '--verify' || arg.startsWith('--verify='));
+  if (verification) {
+    const path = verification === '--verify' ? raw[1] : verification.slice('--verify='.length);
+    if (raw[0] !== verification || raw.length !== (verification === '--verify' ? 2 : 1) || !path || path.startsWith('--')) {
+      throw new Error('Use --verify FILE by itself.');
+    }
+    await verifyStudyFile(path);
+    return;
+  }
+  const args = parseNaturalSelectionArgs(raw);
   if (args.help) { process.stdout.write(NATURAL_SELECTION_HELP); return; }
   process.stderr.write(`Sequential hereditary ecology: ${args.plannedWork} simulation ticks across ${args.plannedWork / args.ticks} condition(s).\n`);
   if (args.study) {

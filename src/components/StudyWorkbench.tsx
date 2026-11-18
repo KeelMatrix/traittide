@@ -5,13 +5,9 @@ import { cloneConfig, PRESETS, presetConfig } from '../experiments/config';
 import { aggregateStudy, parseStudySeeds, STUDY_LIMITS, STUDY_METRICS, studyCSV, studyValues, studyWork, validateStudySetup, type StudySetup } from '../experiments/Study';
 import { download } from '../experiments/storage';
 import type { useStudy } from '../useStudy';
+import { CONDITION_LABELS as conditions, StudyPairEvidence } from './StudyPairEvidence';
 import './StudyWorkbench.css';
 
-const conditions = {
-  'mutation-enabled': 'Mutation enabled',
-  'mutation-disabled': 'Mutation disabled',
-  isogenic: 'Isogenic (identical founders)',
-} as const;
 type Condition = keyof typeof conditions;
 const parameterFields = [
   ['founderSpread', 'Founder spread', 0.5], ['mutationRate', 'Mutation probability', 1], ['mutationMagnitude', 'Mutation magnitude', 0.5],
@@ -29,7 +25,8 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   const [population, setPopulation] = useState(study.report?.setup.config.agents.population ?? 60);
   const [params, setParams] = useState<Record<string, number>>(study.report?.setup.config.controllers.forager.parameters ?? { ...DEFAULT_GENETICS_PARAMETERS });
   const [isogenic, setIsogenic] = useState(study.report?.setup.isogenic ?? false);
-  const { report, running } = study;
+  const [sampleInterval, setSampleInterval] = useState(300);
+  const { report, running, verification } = study;
   const { invalidateImport } = study;
   useLayoutEffect(() => invalidateImport, [invalidateImport]);
   const aggregate = useMemo(() => report && aggregateStudy(report), [report]);
@@ -49,7 +46,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
     const base = source === 'draft' ? cloneConfig(draft) : source === 'report' && reportConfig ? cloneConfig(reportConfig) : presetConfig(source);
     if (source !== 'draft' && source !== 'report') {
       base.name += ': hereditary ecology';
-      base.simulation.sampleInterval = 300;
+      base.simulation.sampleInterval = sampleInterval;
     }
     base.agents.population = population;
     base.simulation.historyLimit = Math.min(STUDY_LIMITS.history, base.simulation.historyLimit);
@@ -60,6 +57,16 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
     try { const setup = buildSetup(); setConfigError(''); study.start(setup); }
     catch (error) { setConfigError(error instanceof Error ? error.message : String(error)); }
   }
+  function preset(longer: boolean) {
+    setSource('cooperation');
+    setSeeds(longer ? '42' : '42, 43, 44');
+    setTicks(longer ? 900 : 600);
+    setPopulation(longer ? 30 : 60);
+    setSampleInterval(longer ? 60 : 300);
+    setParams({ ...DEFAULT_GENETICS_PARAMETERS });
+    setIsogenic(false);
+    setConfigError('');
+  }
   let planned: StudySetup | undefined;
   try { planned = buildSetup(); } catch { /* Show validation details on submission. */ }
   const conditionIds: Condition[] = report?.setup.isogenic ? ['mutation-enabled', 'mutation-disabled', 'isogenic'] : ['mutation-enabled', 'mutation-disabled'];
@@ -67,13 +74,14 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   return <section className="study-workbench" aria-labelledby="paired-study-title">
     <h3 id="paired-study-title">Paired mutation study</h3>
     <p>How does enabling mutation change outcomes across matched starting conditions?</p>
-    <p>Start with three seeds, 60 agents and 600 ticks per condition. Run the study, then compare enabled and disabled rows for each seed. Your live simulation and draft stay separate from the study.</p>
+    <p>Quick start covers three seeds over 20 simulated seconds each. It can end before much hereditary activity occurs. The 30-second mutation example uses one seed with observed changed offspring. Your live simulation and draft stay separate from the study.</p>
     <form onSubmit={event => { event.preventDefault(); start(); }}>
       <fieldset disabled={running}>
         <legend>Study configuration</legend>
-        <button className="secondary small" type="button" onClick={() => {
-          setSource('cooperation'); setSeeds('42, 43, 44'); setTicks(600); setPopulation(60); setParams({ ...DEFAULT_GENETICS_PARAMETERS }); setIsogenic(false); setConfigError('');
-        }}>Use quick start</button>
+        <div className="study-actions">
+          <button className="secondary small" type="button" onClick={() => preset(false)}>Use quick start</button>
+          <button className="secondary small" type="button" onClick={() => preset(true)}>Use mutation example</button>
+        </div>
         <div className="study-fields">
           <label>Scenario or configuration<select value={source} onChange={event => setSource(event.target.value)}>
             {PRESETS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -86,7 +94,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
           {parameterFields.map(([key, label, max]) => <label key={key}>{label}<input required type="number" min="0" max={max} step="any" value={Number.isFinite(params[key]) ? params[key] : ''} onChange={event => setParams(old => ({ ...old, [key]: event.target.valueAsNumber }))}/></label>)}
         </div>
         <label className="study-checkbox"><input type="checkbox" checked={isogenic} onChange={event => setIsogenic(event.target.checked)}/> Include isogenic reference (zero mutation and zero founder diversity)</label>
-        <p>{planned ? `${planned.config.agents.population} starting agents · ${(ticks * planned.config.simulation.fixedDeltaTime).toFixed(1)} simulated seconds per condition · ${studyWork(planned).toLocaleString()} total ticks` : 'Enter valid settings to calculate total work.'}</p>
+        <p>{planned ? `${planned.config.agents.population} starting agents · ${(ticks * planned.config.simulation.fixedDeltaTime).toFixed(1)} simulated seconds per condition · ${studyWork(planned).toLocaleString()} total ticks · sample every ${planned.config.simulation.sampleInterval} ticks` : 'Enter valid settings to calculate total work.'}</p>
         <button type="submit" className="primary">{report ? 'Start new study' : 'Start study'}</button>
       </fieldset>
     </form>
@@ -100,19 +108,36 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
         if (file) void study.importFile(file, load);
       }}/></label>
       {study.importing && <span role="status">Reading study file…</span>}
-      {running && <button className="secondary" disabled={study.cancelling} onClick={study.cancel}>{study.cancelling ? 'Cancelling…' : 'Cancel study'}</button>}
+      {running && <button className="secondary" disabled={study.cancelling} onClick={study.cancel}>{study.cancelling ? 'Cancelling…' : verification ? 'Cancel verification' : 'Cancel study'}</button>}
       {report && <>
         <button className="secondary small" onClick={() => download('traittide-study.json', JSON.stringify(report, null, 2))}>Export study JSON</button>
         <button className="secondary small" onClick={() => download('traittide-study.csv', studyCSV(report), 'text/csv')}>Export study CSV</button>
-        <button className="secondary small" disabled={running || !report.runs.length} onClick={() => { load(report.setup); study.start(report.setup, report); }}>Reproduce study</button>
+        <button className="secondary small" disabled={running || !report.runs.length} onClick={() => study.start(report.setup, report)}>Verify saved measurements</button>
       </>}
     </div>
+    {report && <p>{study.origin === 'imported' ? 'Imported evidence' : study.origin === 'stored' ? 'Evidence loaded from browser storage' : 'Freshly computed evidence'}.</p>}
+    {report && verification && <section className="study-evidence" aria-label="Measurement verification">
+      <h4>Measurement verification</h4>
+      {running && <><p role="status">Verifying {report.runs.length} saved conditions. {verification.recomputed.runs.length} recomputed.</p>
+        <progress aria-label="Verification tick progress" value={verification.ticks} max={report.runs.length * report.setup.ticks}/></>}
+      {verification.comparison && <div role="status">
+        <p><strong>{verification.comparison.outcome === 'matched' ? 'Full measurement match.' : verification.comparison.outcome === 'mismatch' ? 'Measurement mismatch.' : 'Verification incomplete.'}</strong>
+          {' '}{verification.comparison.checked} of {verification.comparison.saved} saved conditions checked. {verification.comparison.planned - verification.comparison.saved} planned conditions have no saved evidence.</p>
+        <p>{verification.comparison.fingerprintsMatched} of {verification.comparison.checked} recomputed fingerprints matched. A fingerprint match alone only checks that field.</p>
+        {verification.comparison.differences.length > 0 && <ul className="study-differences">
+          {verification.comparison.differences.map(diff => <li key={diff.field}><code>{diff.field}</code> · saved {diff.saved} · recomputed {diff.recomputed}</li>)}
+        </ul>}
+      </div>}
+      {verification.recomputed.runs.length > 0 && <button className="secondary small" onClick={() => download('traittide-study-recomputed.json', JSON.stringify(verification.recomputed, null, 2))}>Export recomputed evidence</button>}
+      <p>The original report remains below. Verification replays saved conditions only. Start a new study to run the full plan.</p>
+    </section>}
     {report ? <>
       <div className="study-progress">
-        <strong role="status">{running ? 'Running study' : statuses[report.status]} · {report.runs.length} of {report.setup.seeds.length * conditionIds.length} conditions complete</strong>
+        <strong role="status">{running && !verification ? 'Running study' : statuses[report.status]} · {report.runs.length} of {report.setup.seeds.length * conditionIds.length} conditions complete</strong>
         <progress aria-label="Study tick progress" max={studyWork(report.setup)} value={study.ticks}/>
         <p>{study.ticks.toLocaleString()} / {studyWork(report.setup).toLocaleString()} ticks processed. Cancelling keeps completed conditions and discards the unfinished condition.</p>
       </div>
+      <StudyPairEvidence report={report}/>
       <h4>Outcomes by seed</h4>
       {report.runs.length ? <div className="study-plot" aria-label={`${STUDY_METRICS[plotMetric]} plot`}>
         <label>Plot measurement<select value={plotMetric} onChange={event => setPlotMetric(event.target.value as typeof plotMetric)}>

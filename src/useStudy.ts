@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseStudy, STUDY_LIMITS, StudyRunner, type StudySetup, type StudyReport } from './experiments/Study';
+import { compareStudyEvidence, verificationTicks, type StudyVerification } from './experiments/StudyVerification';
 import type { StudyCommand, StudyUpdate } from './workers/StudyWorker';
 
 const STORAGE = 'traittide.study.v1';
 interface View {
   report?: StudyReport; running: boolean; cancelling?: boolean; importing?: boolean;
   ticks: number; error?: string; notice?: string;
+  origin?: 'imported' | 'computed' | 'stored';
+  verification?: { recomputed: StudyReport; ticks: number; comparison?: StudyVerification };
 }
 interface ActiveStudy {
   worker: Worker;
@@ -17,7 +20,7 @@ function initial(): View {
     const stored = localStorage.getItem(STORAGE);
     if (stored) {
       const report = parseStudy(stored);
-      return { report, running: false, ticks: report.runs.length * report.setup.ticks };
+      return { report, origin: 'stored', running: false, ticks: report.runs.length * report.setup.ticks };
     }
   } catch { return { running: false, ticks: 0, error: 'The saved study could not be loaded. Import a report or start a new study.' }; }
   return { running: false, ticks: 0 };
@@ -56,6 +59,7 @@ export function useStudy() {
     if (active.current) return;
     invalidateImport();
     try {
+      if (expected) verificationTicks(expected);
       let report = new StudyRunner(setup).report;
       const worker = new Worker(new URL('./workers/StudyWorker.ts', import.meta.url), { type: 'module' });
       const job: ActiveStudy = { worker, id: ++id.current };
@@ -68,9 +72,19 @@ export function useStudy() {
         return true;
       };
       let ticks = 0;
+      const update = (running: boolean, error?: string, compare = true) => {
+        const recomputed = report;
+        const processedTicks = ticks;
+        const comparison = expected && !running && compare ? compareStudyEvidence(expected, recomputed) : undefined;
+        setView(previous => expected ? {
+          ...previous, running, cancelling: running && previous.cancelling, error,
+          verification: { recomputed, ticks: processedTicks, comparison },
+        } : { report: recomputed, origin: 'computed', running, cancelling: running && previous.cancelling, ticks: processedTicks, error });
+      };
       const fail = (error: string) => {
         if (!stop()) return;
-        setView({ report: { ...report, status: 'error' }, running: false, ticks, error });
+        report = { ...report, status: 'error' };
+        update(false, error);
       };
       worker.onerror = event => fail(event.message || 'Study worker failed. Start again to retry.');
       worker.onmessageerror = () => fail('Study worker returned an invalid message.');
@@ -78,17 +92,15 @@ export function useStudy() {
         if (active.current !== job || data.id !== job.id || data.startIndex !== report.runs.length) return;
         const runs = [...report.runs, ...data.runs];
         ticks = data.ticks;
-        const mismatch = expected && runs.some((run, index) => index < expected.runs.length &&
-          run.result.stateHash !== expected.runs[index].result.stateHash);
-        if (mismatch) { fail('Reproduction disagrees with a saved fingerprint.'); return; }
         if (data.runs.length || data.status !== report.status) report = { ...report, runs, status: data.status };
-        const running = data.status === 'incomplete';
+        const running = !data.finished;
         if (!running) stop();
-        setView(previous => ({ report, running, cancelling: running && previous.cancelling, ticks, error: data.error,
-          notice: expected && data.status === 'completed' ? `Verified ${expected.runs.length} saved fingerprints.` : undefined }));
+        update(running, data.error);
       };
-      setView({ report, running: true, ticks: 0 });
-      try { worker.postMessage({ type: 'start', id: job.id, setup: report.setup } satisfies StudyCommand); }
+      if (expected) setView(previous => ({ ...previous, running: true, importing: false, error: undefined,
+        verification: { recomputed: report, ticks: 0 } }));
+      else update(true, undefined, false);
+      try { worker.postMessage({ type: 'start', id: job.id, setup: report.setup, verifyRuns: expected?.runs.length } satisfies StudyCommand); }
       catch { fail('Unable to send the study configuration.'); }
     } catch (error) { setView(old => ({ ...old, error: error instanceof Error ? error.message : String(error) })); }
   }
@@ -101,7 +113,15 @@ export function useStudy() {
       active.current = null;
       clearTimeout(job!.cancelTimer);
       job!.worker.terminate();
-      setView(old => ({ ...old, running: false, cancelling: false, report: old.report && { ...old.report, status: 'cancelled' } }));
+      setView(old => {
+        if (old.verification && old.report) {
+          const recomputed = { ...old.verification.recomputed, status: 'cancelled' as const };
+          return { ...old, running: false, cancelling: false, verification: {
+            ...old.verification, recomputed, comparison: compareStudyEvidence(old.report, recomputed),
+          } };
+        }
+        return { ...old, running: false, cancelling: false, report: old.report && { ...old.report, status: 'cancelled' } };
+      });
     }
     job.cancelTimer = setTimeout(terminate, 2000);
     try { job.worker.postMessage({ type: 'cancel', id: job.id } satisfies StudyCommand); }
@@ -116,7 +136,7 @@ export function useStudy() {
       const text = await file.text();
       if (selected !== selection.current || active.current) return;
       const report = parseStudy(text.replace(/^\uFEFF/, ''));
-      setView({ report, running: false, ticks: report.runs.length * report.setup.ticks });
+      setView({ report, origin: 'imported', running: false, ticks: report.runs.length * report.setup.ticks });
       accepted(report.setup);
     } catch (error) {
       if (selected !== selection.current || active.current) return;
