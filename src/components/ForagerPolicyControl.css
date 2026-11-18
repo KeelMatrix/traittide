@@ -1,0 +1,97 @@
+.forager-policy-control {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.forager-policy-control__heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  color: #c4cec7;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .09em;
+}
+
+.forager-policy-control > select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #35423a;
+  border-radius: 6px;
+  background: #111713;
+  color: #e7ece8;
+  font-size: 12px;
+}
+
+.forager-policy-control__description,
+.forager-policy-control__restart {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.forager-policy-control__restart {
+  color: #bfd9a9;
+}
+
+.forager-policy-control__ranges {
+  display: grid;
+  gap: 16px;
+  margin-top: 17px;
+}
+
+.forager-policy-control__range {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.forager-policy-control__range > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.forager-policy-control__range output {
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+
+.forager-policy-control__range input {
+  width: 100%;
+  margin: 5px 0;
+  accent-color: var(--lime);
+}
+
+.forager-policy-control__range small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.forager-policy-control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 15px;
+}
+
+.forager-policy-control__actions button {
+  min-height: 30px;
+  padding: 6px 8px;
+  border: 1px solid #35423a;
+  border-radius: 5px;
+  background: #1c261f;
+  color: #ccd8ce;
+  font-size: 10px;
+  white-space: normal;
+}
+
+.forager-policy-control__actions button:hover {
+  background: #29372c;
+  border-color: #647c56;
+}

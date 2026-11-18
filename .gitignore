@@ -1,0 +1,38 @@
+node_modules/
+dist/
+output/
+*.local
+.vitest/
+coverage/
+.playwright-mcp/
+
+# Credentials and machine-specific environment settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs, caches, and generated reports
+*.log
+*.tsbuildinfo
+.vite/
+.cache/
+playwright-report/
+test-results/
+tmp/
+temp/
+
+# Editor, operating-system, and local assistant state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+.codex/
+.agents/
+AGENTS.md
+RTK.md

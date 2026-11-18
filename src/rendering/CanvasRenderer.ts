@@ -1,0 +1,389 @@
+import type { Agent, SimulationSnapshot, Species, Vec2 } from '../engine/types';
+import { Camera } from './Camera';
+
+export interface RenderOptions {
+  trails: boolean;
+  perception: boolean;
+  grid: boolean;
+  labels: boolean;
+  selectedId: number | null;
+  highlightedLineageId?: number | null;
+  follow: boolean;
+  paused?: boolean;
+  batchRunning?: boolean;
+}
+
+interface Pose extends Vec2 { angle: number }
+interface InterpolatedAgent { previous: Pose; current: Pose; displayed: Agent }
+
+const COLORS: Record<Species, string> = {
+  forager: '#b2ed81',
+  cooperator: '#69c7bc',
+  hunter: '#f2927e',
+  random: '#b3a2e3',
+};
+const SPECIES: Species[] = ['forager', 'cooperator', 'hunter', 'random'];
+const TAU = Math.PI * 2;
+
+export class CanvasRenderer {
+  readonly camera = new Camera();
+  private readonly ctx: CanvasRenderingContext2D;
+  private dpr = 1;
+  private readonly trails = new Map<number, Vec2[]>();
+  private lastTrailTick = -1;
+  private interpolation = new Map<number, InterpolatedAgent>();
+  private displayedAgents: Agent[] = [];
+  private lastSnapshotTick = -1;
+  private lastSnapshotAt = 0;
+  private interpolationDuration = 0;
+  private worldKey = '';
+  private left = 0;
+  private top = 0;
+  private right = 0;
+  private bottom = 0;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('TraitTide requires Canvas 2D support.');
+    this.ctx = context;
+  }
+
+  resize(width: number, height: number, dpr = window.devicePixelRatio || 1): void {
+    this.dpr = Math.max(1, Math.min(3, dpr));
+    this.camera.resize(width, height);
+    this.canvas.width = Math.round(this.camera.width * this.dpr);
+    this.canvas.height = Math.round(this.camera.height * this.dpr);
+    this.canvas.style.width = `${this.camera.width}px`;
+    this.canvas.style.height = `${this.camera.height}px`;
+  }
+
+  fit(snapshot: SimulationSnapshot): void {
+    this.camera.fit(snapshot.config.world.width, snapshot.config.world.height);
+  }
+
+  clearTrails(): void {
+    this.trails.clear();
+    this.lastTrailTick = -1;
+  }
+
+  reset(): void {
+    this.clearTrails();
+    this.interpolation.clear();
+    this.displayedAgents = [];
+    this.lastSnapshotTick = -1;
+    this.lastSnapshotAt = 0;
+    this.interpolationDuration = 0;
+  }
+
+  pick(screenX: number, screenY: number, snapshot: SimulationSnapshot): number | null {
+    const point = this.camera.screenToWorld(screenX, screenY);
+    let bestId: number | null = null;
+    let bestDistance = (Math.max(9, 13 / this.camera.zoom)) ** 2;
+    for (const agent of this.lastSnapshotTick >= 0 ? this.displayedAgents : snapshot.agents) {
+      const distance = (agent.x - point.x) ** 2 + (agent.y - point.y) ** 2;
+      if (distance <= bestDistance) {
+        bestId = agent.id;
+        bestDistance = distance;
+      }
+    }
+    return bestId;
+  }
+
+  render(snapshot: SimulationSnapshot, options: RenderOptions, now = performance.now()): void {
+    const { ctx, camera } = this;
+    const { width, height } = snapshot.config.world;
+    const key = `${snapshot.config.seed}:${width}:${height}`;
+    if (key !== this.worldKey || snapshot.tick < this.lastSnapshotTick) this.reset();
+    this.worldKey = key;
+    snapshot = { ...snapshot, agents: this.interpolate(snapshot, options, now) };
+    this.sampleTrails(snapshot);
+    const selected = options.selectedId === null ? undefined : snapshot.agents.find(agent => agent.id === options.selectedId);
+    if (options.follow && selected) {
+      camera.x = selected.x;
+      camera.y = selected.y;
+    }
+    const start = camera.screenToWorld(0, 0);
+    const end = camera.screenToWorld(camera.width, camera.height);
+    this.left = start.x;
+    this.top = start.y;
+    this.right = end.x;
+    this.bottom = end.y;
+
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#0d1513';
+    ctx.fillRect(0, 0, camera.width, camera.height);
+    ctx.save();
+    ctx.translate(camera.width / 2, camera.height / 2);
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.translate(-camera.x, -camera.y);
+    ctx.fillStyle = '#101a18';
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+
+    this.drawTexture(width, height, options.grid);
+    this.drawFood(snapshot);
+    this.drawObstacles(snapshot);
+    if (options.trails) this.drawTrails(snapshot);
+    if (options.perception && selected) this.drawPerception(selected);
+    this.drawAgents(snapshot, options.highlightedLineageId ?? null);
+    if (selected) this.drawSelection(selected);
+    if (options.labels) this.drawLabels(snapshot);
+
+    ctx.restore();
+    ctx.strokeStyle = '#33443b';
+    ctx.lineWidth = 1 / camera.zoom;
+    ctx.strokeRect(0, 0, width, height);
+    this.drawBoundaryMarks(width, height);
+    ctx.restore();
+  }
+
+  private interpolate(snapshot: SimulationSnapshot, options: RenderOptions, now: number): Agent[] {
+    if (snapshot.tick !== this.lastSnapshotTick) {
+      this.interpolationDuration = this.lastSnapshotTick < 0 ? 0 : Math.min(250, Math.max(16, now - this.lastSnapshotAt));
+      const next = new Map<number, InterpolatedAgent>();
+      for (const agent of snapshot.agents) {
+        const current = { x: agent.x, y: agent.y, angle: agent.angle };
+        next.set(agent.id, { previous: this.interpolation.get(agent.id)?.current ?? current, current, displayed: { ...agent } });
+      }
+      // Retain only living agents and two known poses; never extrapolate simulation state.
+      this.interpolation = next;
+      this.displayedAgents = [...next.values()].map(agent => agent.displayed);
+      this.lastSnapshotTick = snapshot.tick;
+      this.lastSnapshotAt = now;
+    }
+    // Pausing and single-stepping reveal the exact latest state, including on resume.
+    if (options.paused && !options.batchRunning) this.interpolationDuration = 0;
+    const fraction = this.interpolationDuration ? Math.max(0, Math.min(1, (now - this.lastSnapshotAt) / this.interpolationDuration)) : 1;
+    for (const { previous, current, displayed } of this.interpolation.values()) {
+      displayed.x = fraction === 1 ? current.x : previous.x + (current.x - previous.x) * fraction;
+      displayed.y = fraction === 1 ? current.y : previous.y + (current.y - previous.y) * fraction;
+      const turn = Math.atan2(Math.sin(current.angle - previous.angle), Math.cos(current.angle - previous.angle));
+      displayed.angle = fraction === 1 ? current.angle : previous.angle + turn * fraction;
+    }
+    return this.displayedAgents;
+  }
+
+  private visible(x: number, y: number, radius = 12): boolean {
+    return x + radius >= this.left && x - radius <= this.right && y + radius >= this.top && y - radius <= this.bottom;
+  }
+
+  private sampleTrails(snapshot: SimulationSnapshot): void {
+    if (snapshot.tick === this.lastTrailTick) return;
+    const living = new Set<number>();
+    const jumpDistance = Math.min(snapshot.config.world.width, snapshot.config.world.height) / 3;
+    for (const agent of snapshot.agents) {
+      living.add(agent.id);
+      let points = this.trails.get(agent.id);
+      if (!points) {
+        points = [];
+        this.trails.set(agent.id, points);
+      }
+      const previous = points[points.length - 1];
+      if (previous && Math.hypot(previous.x - agent.x, previous.y - agent.y) > jumpDistance) points.length = 0;
+      points.push({ x: agent.x, y: agent.y });
+      if (points.length > 20) points.shift();
+    }
+    for (const id of this.trails.keys()) if (!living.has(id)) this.trails.delete(id);
+    this.lastTrailTick = snapshot.tick;
+  }
+
+  private drawTexture(width: number, height: number, grid: boolean): void {
+    const { ctx, camera } = this;
+    const spacing = camera.zoom < 0.3 ? 80 : 40;
+    const x0 = Math.max(0, Math.ceil(this.left / spacing) * spacing);
+    const y0 = Math.max(0, Math.ceil(this.top / spacing) * spacing);
+    const x1 = Math.min(width, this.right);
+    const y1 = Math.min(height, this.bottom);
+    ctx.fillStyle = '#294036';
+    const dot = 0.7 / camera.zoom;
+    for (let x = x0; x <= x1; x += spacing) {
+      for (let y = y0; y <= y1; y += spacing) ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+    }
+    if (!grid) return;
+    const cellSize = 80;
+    ctx.beginPath();
+    for (let x = Math.max(0, Math.ceil(this.left / cellSize) * cellSize); x <= x1; x += cellSize) { ctx.moveTo(x, Math.max(0, this.top)); ctx.lineTo(x, y1); }
+    for (let y = Math.max(0, Math.ceil(this.top / cellSize) * cellSize); y <= y1; y += cellSize) { ctx.moveTo(Math.max(0, this.left), y); ctx.lineTo(x1, y); }
+    ctx.lineWidth = 0.5 / camera.zoom;
+    ctx.strokeStyle = '#263a31';
+    ctx.stroke();
+  }
+
+  private drawFood(snapshot: SimulationSnapshot): void {
+    const { ctx } = this;
+    for (const food of snapshot.food) {
+      if (!this.visible(food.x, food.y, 17)) continue;
+      const fullness = Math.max(0, Math.min(1, food.amount / Math.max(1, food.capacity)));
+      const size = 2.2 + 3.3 * Math.sqrt(fullness);
+      ctx.beginPath();
+      ctx.arc(food.x, food.y, 11 + fullness * 4, 0, TAU);
+      ctx.fillStyle = `rgba(101,153,71,${0.025 + fullness * 0.065})`;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(food.x, food.y, size, 0, TAU);
+      ctx.fillStyle = fullness > 0.04 ? `rgba(113,161,78,${0.24 + fullness * 0.43})` : '#2a392a';
+      ctx.fill();
+      if (fullness > 0.28) {
+        ctx.fillStyle = `rgba(163,204,119,${0.2 + fullness * 0.31})`;
+        ctx.beginPath();
+        ctx.arc(food.x - size * 0.15, food.y - size * 0.25, size * 0.32, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  private drawObstacles(snapshot: SimulationSnapshot): void {
+    const { ctx, camera } = this;
+    for (const obstacle of snapshot.obstacles) {
+      if (!this.visible(obstacle.x, obstacle.y, obstacle.radius + 3)) continue;
+      const { x, y, radius } = obstacle;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, TAU);
+      ctx.fillStyle = '#1e2b26';
+      ctx.fill();
+      ctx.lineWidth = 1 / camera.zoom;
+      ctx.strokeStyle = '#3a4737';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x - radius * 0.1, y - radius * 0.12, radius * 0.72, Math.PI * 0.95, Math.PI * 1.7);
+      ctx.lineWidth = 1.4 / camera.zoom;
+      ctx.strokeStyle = '#344335';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + radius * 0.23, y + radius * 0.2, radius * 0.21, 0, TAU);
+      ctx.fillStyle = '#263329';
+      ctx.fill();
+    }
+  }
+
+  private drawTrails(snapshot: SimulationSnapshot): void {
+    const { ctx, camera } = this;
+    ctx.lineWidth = Math.max(0.8, 0.8 / camera.zoom);
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.2;
+    for (const species of SPECIES) {
+      ctx.beginPath();
+      for (const agent of snapshot.agents) {
+        if (agent.species !== species) continue;
+        const points = this.trails.get(agent.id);
+        if (!points || points.length < 2 || !points.some(point => this.visible(point.x, point.y))) continue;
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.lineTo(agent.x, agent.y);
+      }
+      ctx.strokeStyle = COLORS[species];
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawPerception(agent: Agent): void {
+    const { ctx, camera } = this;
+    ctx.beginPath();
+    ctx.arc(agent.x, agent.y, agent.traits.perception, 0, TAU);
+    ctx.fillStyle = `${COLORS[agent.species]}08`;
+    ctx.fill();
+    ctx.strokeStyle = `${COLORS[agent.species]}50`;
+    ctx.lineWidth = 1 / camera.zoom;
+    ctx.setLineDash([4 / camera.zoom, 5 / camera.zoom]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  private drawAgents(snapshot: SimulationSnapshot, highlightedLineageId: number | null): void {
+    const { ctx, camera } = this;
+    const belongsToLineage = (agent: Agent) => agent.controller === 'heritable-forager' && agent.lineageId === highlightedLineageId;
+    // Keep the normal rendering path identical; the extra pass is purely visual.
+    const passes = highlightedLineageId === null ? [false] : [false, true];
+    for (const highlighted of passes) {
+      ctx.globalAlpha = highlightedLineageId === null || highlighted ? 1 : 0.5;
+      for (const species of SPECIES) {
+        ctx.beginPath();
+        const size = Math.max(species === 'hunter' ? 8 : 6.5, 3.7 / camera.zoom);
+        for (const agent of snapshot.agents) {
+          if (agent.species !== species || !this.visible(agent.x, agent.y, size)) continue;
+          if (highlightedLineageId !== null && belongsToLineage(agent) !== highlighted) continue;
+          const dx = Math.cos(agent.angle), dy = Math.sin(agent.angle);
+          const { x, y } = agent;
+          ctx.moveTo(x + dx * size, y + dy * size);
+          ctx.lineTo(x - dx * size * 0.65 - dy * size * 0.58, y - dy * size * 0.65 + dx * size * 0.58);
+          ctx.lineTo(x - dx * size * 0.35, y - dy * size * 0.35);
+          ctx.lineTo(x - dx * size * 0.65 + dy * size * 0.58, y - dy * size * 0.65 - dx * size * 0.58);
+          ctx.closePath();
+        }
+        ctx.fillStyle = COLORS[species];
+        ctx.fill();
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 0.45 / camera.zoom;
+        ctx.strokeStyle = `${COLORS[species]}b0`;
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (highlightedLineageId !== null) {
+      const radius = Math.max(10, 8 / camera.zoom);
+      ctx.beginPath();
+      for (const agent of snapshot.agents) {
+        if (!belongsToLineage(agent) || !this.visible(agent.x, agent.y, radius)) continue;
+        ctx.moveTo(agent.x + radius, agent.y);
+        ctx.arc(agent.x, agent.y, radius, 0, TAU);
+      }
+      ctx.lineWidth = 1.4 / camera.zoom;
+      ctx.strokeStyle = '#f1dca0';
+      ctx.stroke();
+    }
+  }
+
+  private drawSelection(agent: Agent): void {
+    const { ctx, camera } = this;
+    const radius = Math.max(13, 11 / camera.zoom);
+    if (!this.visible(agent.x, agent.y, radius + 5)) return;
+    ctx.beginPath();
+    ctx.arc(agent.x, agent.y, radius, 0, TAU);
+    ctx.lineWidth = 1.2 / camera.zoom;
+    ctx.strokeStyle = COLORS[agent.species];
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(agent.x, agent.y, radius + 4 / camera.zoom, 0, TAU);
+    ctx.lineWidth = 0.6 / camera.zoom;
+    ctx.strokeStyle = `${COLORS[agent.species]}44`;
+    ctx.stroke();
+    const energy = Math.max(0, Math.min(1, agent.energy / agent.traits.maxEnergy));
+    const barWidth = 22 / camera.zoom;
+    const barY = agent.y + radius + 9 / camera.zoom;
+    ctx.fillStyle = '#36433a';
+    ctx.fillRect(agent.x - barWidth / 2, barY, barWidth, 2 / camera.zoom);
+    ctx.fillStyle = COLORS[agent.species];
+    ctx.fillRect(agent.x - barWidth / 2, barY, barWidth * energy, 2 / camera.zoom);
+  }
+
+  private drawLabels(snapshot: SimulationSnapshot): void {
+    const { ctx, camera } = this;
+    ctx.font = `${9 / camera.zoom}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#c0cbbf';
+    for (const agent of snapshot.agents) {
+      if (!this.visible(agent.x, agent.y, 20 / camera.zoom)) continue;
+      ctx.fillText(`#${agent.id}`, agent.x, agent.y - 12 / camera.zoom);
+    }
+  }
+
+  private drawBoundaryMarks(width: number, height: number): void {
+    const { ctx, camera } = this;
+    const length = 12 / camera.zoom;
+    ctx.beginPath();
+    for (const [x, y, dx, dy] of [[0, 0, 1, 1], [width, 0, -1, 1], [0, height, 1, -1], [width, height, -1, -1]]) {
+      ctx.moveTo(x + dx * length, y);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + dy * length);
+    }
+    ctx.strokeStyle = '#6c7b60';
+    ctx.lineWidth = 1.4 / camera.zoom;
+    ctx.stroke();
+  }
+}

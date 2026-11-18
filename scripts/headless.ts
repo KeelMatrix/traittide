@@ -1,0 +1,107 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { parseExperiment, runExperiment } from '../src/experiments/ExperimentRunner';
+import { cloneConfig, presetConfig, validateConfig } from '../src/experiments/config';
+import type { ExperimentResult } from '../src/engine/types';
+
+const HELP = `TraitTide headless experiments
+
+Usage: npm run headless -- [options]
+  --scenario NAME    balanced, scarcity, predators, or cooperation
+                     Aliases: resource-scarcity, predator-explosion
+  --seed INTEGER     Seed from 0 to 4294967295 (default: 42)
+  --seeds LIST       Comma-separated seeds; produces a result array
+  --ticks INTEGER    Fixed simulation ticks, 0–10000000 (default: 10000)
+  --population N     Initial agents, 0–10000; raises the cap if needed
+  --input FILE       Import a configuration or exported experiment result
+  --output FILE      Save JSON; otherwise write JSON to stdout
+  --help             Show this help
+
+An imported result replays its original configuration, ticks, and live
+commands. Unchanged runs must reproduce its stateHash. Explicit overrides
+start a variation; shortening --ticks excludes later recorded commands.
+--seed and --seeds are exclusive; --input and --scenario are exclusive.
+Examples:
+  npm run headless -- --seed 42 --ticks 10000 --population 500
+  npm run headless -- --scenario scarcity --seeds 1,2,3 --output results.json
+  npm run headless -- --input results/run.json --output results/replay.json
+`;
+
+const ALIASES: Record<string, string> = { 'resource-scarcity': 'scarcity', 'predator-explosion': 'predators', 'balanced-ecosystem': 'balanced', 'cooperation-experiment': 'cooperation' };
+const FLAGS = new Set(['scenario', 'seed', 'seeds', 'ticks', 'population', 'input', 'output']);
+
+function parseArgs(args: string[]): Map<string, string> {
+  const parsed = new Map<string, string>();
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === '--help' || token === '-h') {
+      if (parsed.has('help')) throw new Error('Duplicate --help argument.');
+      parsed.set('help', 'true');
+      continue;
+    }
+    const match = /^--([a-z-]+)(?:=(.*))?$/.exec(token);
+    if (!match || !FLAGS.has(match[1])) throw new Error(`Unknown argument: ${token}`);
+    const name = match[1];
+    if (parsed.has(name)) throw new Error(`Duplicate --${name} argument.`);
+    const value = match[2] ?? args[++i];
+    if (!value || value.startsWith('--')) throw new Error(`--${name} requires a value.`);
+    parsed.set(name, value);
+  }
+  return parsed;
+}
+
+function integer(value: string, name: string, maximum: number): number {
+  if (!/^\d+$/.test(value)) throw new Error(`--${name} must be an integer from 0 to ${maximum}.`);
+  const result = Number(value);
+  if (!Number.isSafeInteger(result) || result > maximum) throw new Error(`--${name} must be an integer from 0 to ${maximum}.`);
+  return result;
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.has('help')) { process.stdout.write(HELP); return; }
+  if (args.has('seed') && args.has('seeds')) throw new Error('Use --seed or --seeds, not both.');
+  if (args.has('input') && args.has('scenario')) throw new Error('Use --input or --scenario, not both.');
+  if (args.has('input') && args.has('output') && resolve(args.get('input')!) === resolve(args.get('output')!)) throw new Error('Input and output paths must differ.');
+
+  const scenario = args.get('scenario') ?? 'balanced';
+  const imported = args.has('input') ? parseExperiment((await readFile(args.get('input')!, 'utf8')).replace(/^\uFEFF/, '')) : undefined;
+  const base = imported?.config ?? presetConfig(ALIASES[scenario] ?? scenario);
+  const ticks = args.has('ticks') ? integer(args.get('ticks')!, 'ticks', 10_000_000) : imported?.result?.ticks ?? 10_000;
+  const batch = args.has('seeds');
+  const seedValues = batch ? args.get('seeds')!.split(',') : [args.get('seed') ?? String(base.seed)];
+  if (seedValues.length > 1000) throw new Error('--seeds supports at most 1,000 seeds per batch.');
+  const seeds = seedValues.map(seed => integer(seed.trim(), batch ? 'seeds' : 'seed', 4_294_967_295));
+  const population = args.has('population') ? integer(args.get('population')!, 'population', 10_000) : undefined;
+  const commands = imported?.result?.commands.filter(command => command.tick <= ticks) ?? [];
+  const results: ExperimentResult[] = [];
+
+  for (const seed of seeds) {
+    const config = cloneConfig(base);
+    config.seed = seed;
+    if (population !== undefined) {
+      config.agents.population = population;
+      config.simulation.maxPopulation = Math.max(config.simulation.maxPopulation, population);
+    }
+    const clean = validateConfig(config);
+    const source = imported?.result;
+    const unchanged = source && ticks === source.ticks && JSON.stringify(clean) === JSON.stringify(source.config);
+    if (unchanged && (typeof source.stateHash !== 'string' || !/^[a-f0-9]{8}$/.test(source.stateHash))) throw new Error('Imported result has an invalid stateHash.');
+    const result = runExperiment(clean, ticks, commands);
+    if (unchanged && result.stateHash !== source.stateHash) throw new Error(`Replay mismatch: expected ${source.stateHash}, got ${result.stateHash}.`);
+    results.push(result);
+  }
+
+  const json = `${JSON.stringify(batch ? results : results[0], null, 2)}\n`;
+  const output = args.get('output');
+  if (output) {
+    await mkdir(dirname(resolve(output)), { recursive: true });
+    await writeFile(output, json, 'utf8');
+    process.stderr.write(`Saved ${results.length} experiment${results.length === 1 ? '' : 's'} to ${output}.\n`);
+  } else process.stdout.write(json);
+}
+
+main().catch((error: unknown) => {
+  process.stderr.write(`TraitTide: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.exitCode = 1;
+});

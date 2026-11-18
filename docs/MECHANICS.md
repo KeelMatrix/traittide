@@ -1,0 +1,91 @@
+# TraitTide mechanics and metric definitions
+
+Engine version: **1.1.0**. All values use abstract world, energy, and simulated-time units. This is an exploratory artificial ecosystem, not a calibrated biological model.
+
+## Time and processing order
+
+The default fixed timestep is `1/30` simulated second. The UI scheduler changes the number of ticks executed, never their duration. A headless `step(N)` performs the same ticks as the worker. Agents are created with monotonically increasing IDs and processed in that stable order. Newborns act starting on the next tick.
+
+Each tick:
+
+1. Regenerate each food source, capped by its capacity.
+2. Rebuild the agent spatial index using start-of-tick positions.
+3. Decide for agents due for an observation, or without a cached action. The default interval is five ticks, staggered by agent ID. Decisions see start-of-tick positions and detached state copies.
+4. Apply validated steering, swept obstacle/world-boundary collision, movement costs, aging, and cooldowns.
+5. Apply eating, attacking, sharing, and reproduction in stable ID order. Interaction checks use current post-movement positions and living targets. An agent may affect a later agent's eligibility within this phase.
+6. Remove dead agents and append newborns.
+7. Increment the tick and collect a sample when due.
+
+ID ordering is an explicit model choice and can introduce tie-breaking bias. Controllers use cached decisions between observations; an agent can continue toward a target that moved or died, but the engine revalidates every interaction.
+
+## World and perception
+
+Positions are continuous inside bounded rectangular terrain. Agent centers remain at least four units from world edges and circular obstacles. Swept segment-circle collisions prevent crossing a small obstacle during a large timestep. Agents do not collide with each other.
+
+Spatial hash cells are 80 units. Queries filter by exact center distance. The nearest 24 usable food sources, nearest 24 allies, nearest 24 threats/prey, and up to 16 nearby obstacle centers are exposed. Agent ties break by ID. Food is perceivable when its amount is at least one energy unit. There is no line-of-sight occlusion. Cooperative food memories can refer to locations beyond the recipient's direct perception range because they came from a nearby ally.
+
+Actions contain steering, throttle, a behavior label, optional target/eat/attack/share IDs, reproduction, and bounded working-memory fields. Steering/throttle are finite and constrained, target IDs are validated, accepted memory is copied, and engine distance/energy/cooldown/species rules determine whether an interaction succeeds. Policies never receive mutable world references. Custom controllers are trusted code, not a security sandbox.
+
+## Energy accounting
+
+| Mechanic | Rule |
+| --- | --- |
+| Initial reserves | Seeded uniform 65–105 energy per initial agent; maximum 140 for foragers/cooperators/random walkers, 165 for hunters |
+| Regeneration | Each source receives `regeneration × dt`, capped at its configured capacity. This is external energy input. |
+| Maintenance | Every living movement-phase agent loses `metabolism × dt`, including resting agents. |
+| Movement | Lose `0.015 × actual displacement` energy. |
+| Eating | Non-hunters within 10 units transfer `min(source energy, 24 × dt, remaining reserve capacity)` from a source to themselves. |
+| Attack | Hunters within 13 units deal 32 health damage, pay one energy, and receive a 0.65-second cooldown. Initial health is 60. |
+| Successful hunt | On the lethal hit, gain `prey current energy × predatorEfficiency`, capped at the hunter's maximum. Prey is removed during death processing. Efficiency below one and cap overflow dissipate energy; configurations above one deliberately model an external energy bonus. |
+| Sharing | A cooperative donor above 60 energy, within 18 units of a living non-hunter, transfers up to 12 energy without loss, bounded by donor reserve and receiver capacity. Cooldown: one second. The default policy requests sharing only above 100 energy when an ally is below 45. |
+| Reproduction | A living agent at its threshold and with no reproduction cooldown may reproduce below the population cap. Deduct eight energy, give 45% of the remainder to its child, retain 55%, then wait 20 seconds. Hunters require 1.1 times the configured threshold. No energy is created by birth. |
+| Death | Health ≤0, energy ≤0, or age at/above inherited maximum. Remaining reserves are discarded. Cause precedence: predation, starvation, age. |
+
+Initial energy and food are seeded external input. Regeneration is ongoing input. Movement, maintenance, attacks, reproduction costs, overflow, and discarded dead-agent reserves remove energy. This is an open energy system; eating and sharing are conservative transfers.
+
+Traits initially vary deterministically: speed 90–110% of the setting, hunter speed additionally ×1.22; hunter perception ×1.12; maximum age 85–115% of the configured age. Offspring copy parent traits and controller. In the optional `heritable-forager` mode, founders receive individual behavioral genomes and each birth may mutate a copied genome using a separate genetics PRNG. Other traits and species retain their original inheritance behavior. Newborns begin with full health, age zero, and a 20-second reproduction cooldown. No lifetime learning is implemented.
+
+## Controller rules
+
+- **Random:** bounded random heading changes, wall/obstacle avoidance, incidental eating within reach, reproduction when eligible. It does not seek food or flee hunters.
+- **Forager:** flee visible hunters; seek nearby food; briefly retain a recent food location; rest at high reserves if no food is perceived; otherwise wander. Request reproduction at the threshold.
+- **Cooperative:** forager behavior plus surplus energy sharing and nearby allies' recent food memories. Threat avoidance takes priority over sharing.
+- **Hunter:** rest above 85% of maximum reserve, otherwise pursue nearest perceived prey and request attacks. Wander slowly without prey. Request reproduction at its higher threshold.
+- **Evolved forager:** eight validated parameters control food attraction, threat repulsion and activation radius, exploration, speed, resting reserves, memory duration, and reproduction preference. The offline genetic optimizer chooses the parameters; they remain fixed during each simulation. Uses the same observations, action validation, and lifecycle as other policies. See [EVOLUTION.md](EVOLUTION.md).
+- **Heritable forager:** the same decision policy decodes each individual's eight-gene genome. Founder diversity and mutation at birth can alter the distribution of behaviors. Existing ecology determines reproductive eligibility; there is no in-world fitness ranking or artificial selection. Descendants retain their founder's lineage ID. See [NATURAL_SELECTION.md](NATURAL_SELECTION.md).
+
+No collective pattern is scripted. Report sharing as a fixed policy, never as learned cooperation. Both evolutionary modes affect only forager behavior; neither trains cooperative behavior or alters physical rules. In-world evolution may produce drift, bottlenecks, extinction, or adaptation; gene changes alone do not distinguish these explanations.
+
+## Metric definitions
+
+| Metric | Definition |
+| --- | --- |
+| Population/species | Living agents after the completed tick |
+| Mean/median energy, mean age | Across currently living agents; zero for an empty population |
+| Available food | Number of sources with at least one energy unit |
+| Food reserve | Sum of energy across all sources, including depleted sources below one unit |
+| Births/deaths | Cumulative events since initialization; initial agents are not births |
+| Death causes | Mutually exclusive cumulative causes using the stated precedence |
+| Growth rate | `(current − initial) / initial / elapsedSeconds × 60`; zero at tick zero or with zero initial population. UI displays this as percent of the initial population per minute, not a rolling growth estimate. |
+| Average survival | Mean age at death over agents that died, `null` before any death; excludes still-living agents and is therefore censored |
+| Food consumed | Cumulative energy transferred from food sources, not a source count |
+| Feeding events | Successful agent-food transfer ticks; continuous eating can generate multiple events |
+| Hunting events | Successful lethal attacks; one per killed prey |
+| Sharing events/energy | Successful nonzero transfers and their cumulative energy |
+| Behavior distribution | Current number of agents with each cached behavior label |
+| Behavior seconds | Sum of `dt` across agents in each behavior during movement; cumulative agent-seconds, not elapsed wall time |
+| Average distance | Total cumulative displacement of all agents / all agents ever spawned, including dead agents |
+| Tick cost/TPS | Measured worker engine cost and wall-clock throughput; excludes snapshot serialization, rendering, and scheduling overhead from the per-tick cost |
+| FPS | Completed Canvas animation frames per measured wall-clock interval; background-tab throttling can lower it |
+
+History is a bounded sliding window. Summary counters cover the whole run even when old samples have been discarded. CSV appends the final summary if the last regular sample differs from the final tick. Comparisons display their starting seeds and changed parameters; external command differences also matter.
+
+## Determinism and exports
+
+Mulberry32 supplies every engine/policy random value. Heritable mode adds an independent Mulberry32 stream seeded by `(seed ^ 0x9e3779b9) >>> 0` for founder genomes and birth mutation, preserving ecological initialization. Entity creation, decisions, spatial traversal, sorting, and interactions use stable ordering. State-affecting 2D math uses fixed arithmetic routines to avoid observed native trigonometric differences between Node and Chromium. Rendering uses its own interpolation and native Canvas math; neither changes engine state.
+
+An environment command with tick `T` applies after exactly `T` completed ticks and before the next tick. Multiple commands at the same tick retain recorded order. Commands at the final tick are applied before final summary/fingerprint capture. Pause, speed, pan, zoom, selection, and rendering frequency do not alter physical rules, so they do not need entries in the command log.
+
+For equivalent state, preserve starting configuration (including seed), engine/controller implementations and versions, fixed tick count, and external command sequence. Creation timestamps are metadata and excluded from determinism. The fingerprint includes PRNG state, next ID, active configuration, agents, food, counters, and cached actions. Heritable mode also fingerprints genetics RNG state, lineage counters, and genetics measurements; other modes retain their previous fingerprint shape and numerical behavior. It is FNV-1a, not a cryptographic integrity check. Obstacles derive from the initial seed and configuration. Full per-tick state recording and instant checkpoint restore are not implemented. Result imports require the current engine version; older configuration files remain valid when their controller parameters pass current validation.
+
+Changes to policy/physics/math require versioning and fresh baseline validation. Floating point and custom controllers still warrant testing on a new JS runtime. The supplied validation includes same-runtime deterministic tests and an explicit browser-to-headless reproduction check.

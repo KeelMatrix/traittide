@@ -1,0 +1,178 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ExperimentConfig } from '../src/engine/types';
+import { presetConfig, validateConfig } from '../src/experiments/config';
+import { naturalSelectionCSV, runNaturalSelection } from '../src/experiments/NaturalSelection';
+
+export const NATURAL_SELECTION_HELP = `TraitTide hereditary ecology experiments
+
+Usage: npm.cmd run natural-selection -- [options]
+  --scenario NAME          balanced, scarcity, predators, cooperation
+                           (default: balanced)
+  --seed N                 Ecology seed, 0–4294967295 (default: 42)
+  --ticks N                Ticks per condition, 1–180000 (default: 18000)
+  --population N           Initial agents, 1–500 (default: 240)
+  --founder-spread X       Founder perturbation, 0–0.5 (default: 0.2)
+  --mutation-rate X        Per-gene probability, 0–1 (default: 0.1)
+  --mutation-magnitude X   Bounded perturbation, 0–0.5 (default: 0.08)
+  --sample-interval N      Sample every N ticks, 1–3000 (default: 300)
+  --history-limit N        Retained samples, 2–5000 (default: 600)
+  --compare                Run matched mutation-enabled and disabled conditions
+  --isogenic               Also run identical founders without mutation;
+                           requires --compare
+  --max-work N             Total ticks across conditions, 1–1000000
+                           (default: 100000)
+  --output FILE            JSON report (default: output/natural-selection.json)
+  --csv FILE               Optional evolutionary time-series CSV
+  --config FILE            Optional importable experiment configuration
+  --help, -h               Show this help
+
+Each agent inherits its parent's genome; only reproduction can mutate it.
+Food, energy, predators, aging, and lifecycle rules determine reproductive
+success. No fitness ranking or artificial selection is used.
+
+The comparison keeps the same world seed and founder genomes; only mutation
+rate changes. Isogenic founders intentionally have zero initial diversity.
+Genetic or population changes do not establish beneficial adaptation.
+Runs execute sequentially without background workers. Work = ticks ×
+condition count (1 normally, 2 with --compare, 3 with --compare --isogenic).
+All value flags accept --name=value. Boolean flags take no value.
+Output paths must differ. Existing output files are replaced.
+
+Example:
+  npm.cmd run natural-selection -- --seed 42 --ticks 18000 --compare --isogenic --csv output/natural-selection.csv --config output/heritable.json
+`;
+
+const VALUE_FLAGS = new Set([
+  'scenario', 'seed', 'ticks', 'population', 'founder-spread', 'mutation-rate',
+  'mutation-magnitude', 'sample-interval', 'history-limit', 'max-work', 'output', 'csv', 'config',
+]);
+const BOOLEAN_FLAGS = new Set(['compare', 'isogenic']);
+
+export interface NaturalSelectionArguments {
+  help: boolean;
+  config: ExperimentConfig;
+  ticks: number;
+  compare: boolean;
+  isogenic: boolean;
+  maxWork: number;
+  plannedWork: number;
+  output: string;
+  csv?: string;
+  configuration?: string;
+}
+
+function integer(value: string, name: string, minimum: number, maximum: number): number {
+  const parsed = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
+    throw new Error(`--${name} must be an integer from ${minimum} to ${maximum}.`);
+  }
+  return parsed;
+}
+
+function boundedNumber(value: string, name: string, maximum: number): number {
+  const parsed = Number(value);
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)
+      || !Number.isFinite(parsed) || parsed < 0 || parsed > maximum) {
+    throw new Error(`--${name} must be a finite number from 0 to ${maximum}.`);
+  }
+  return parsed;
+}
+
+/** Parsing is deterministic and import-safe: no simulation or file writes occur. */
+export function parseNaturalSelectionArgs(args: readonly string[]): NaturalSelectionArguments {
+  const values = new Map<string, string>();
+  let help = false;
+  for (let index = 0; index < args.length; index++) {
+    const token = args[index];
+    if (token === '--help' || token === '-h') {
+      if (help) throw new Error('Duplicate --help argument.');
+      help = true;
+      continue;
+    }
+    const match = /^--([a-z-]+)(?:=(.*))?$/.exec(token);
+    if (!match || (!VALUE_FLAGS.has(match[1]) && !BOOLEAN_FLAGS.has(match[1]))) {
+      throw new Error(`Unknown argument: ${token}`);
+    }
+    const flag = match[1];
+    if (values.has(flag)) throw new Error(`Duplicate --${flag} argument.`);
+    if (BOOLEAN_FLAGS.has(flag)) {
+      if (match[2] !== undefined) throw new Error(`--${flag} takes no value.`);
+      values.set(flag, 'true');
+      continue;
+    }
+    const value = match[2] ?? args[++index];
+    if (value === undefined || !value.trim() || value.startsWith('--') || value === '-h') {
+      throw new Error(`--${flag} requires a value.`);
+    }
+    values.set(flag, value);
+  }
+
+  const config = presetConfig(values.get('scenario') ?? 'balanced');
+  config.name = `${config.name}: hereditary ecology`;
+  config.seed = integer(values.get('seed') ?? '42', 'seed', 0, 4_294_967_295);
+  config.agents.population = integer(values.get('population') ?? '240', 'population', 1, 500);
+  config.simulation.sampleInterval = integer(values.get('sample-interval') ?? '300', 'sample-interval', 1, 3000);
+  config.simulation.historyLimit = integer(values.get('history-limit') ?? '600', 'history-limit', 2, 5000);
+  config.controllers.forager = {
+    id: 'heritable-forager',
+    parameters: {
+      founderSpread: boundedNumber(values.get('founder-spread') ?? '0.2', 'founder-spread', 0.5),
+      mutationRate: boundedNumber(values.get('mutation-rate') ?? '0.1', 'mutation-rate', 1),
+      mutationMagnitude: boundedNumber(values.get('mutation-magnitude') ?? '0.08', 'mutation-magnitude', 0.5),
+    },
+  };
+  const ticks = integer(values.get('ticks') ?? '18000', 'ticks', 1, 180_000);
+  const maxWork = integer(values.get('max-work') ?? '100000', 'max-work', 1, 1_000_000);
+  const compare = values.has('compare'), isogenic = values.has('isogenic');
+  if (isogenic && !compare) throw new Error('--isogenic requires --compare.');
+  if (compare && config.controllers.forager.parameters.mutationRate === 0) {
+    throw new Error('--compare requires a positive mutation rate for the enabled condition.');
+  }
+  if (compare && config.controllers.forager.parameters.mutationMagnitude === 0) {
+    throw new Error('--compare requires a positive mutation magnitude for the enabled condition.');
+  }
+  const plannedWork = ticks * (compare ? isogenic ? 3 : 2 : 1);
+  if (plannedWork > maxWork) throw new Error(`Planned work ${plannedWork} ticks exceeds --max-work ${maxWork}.`);
+  const output = values.get('output') ?? 'output/natural-selection.json';
+  const csv = values.get('csv'), configuration = values.get('config');
+  const paths = [output, csv, configuration].filter((path): path is string => path !== undefined);
+  if (new Set(paths.map(path => resolve(path).toLowerCase())).size !== paths.length) {
+    throw new Error('--output, --csv, and --config paths must differ.');
+  }
+  return { help, config: validateConfig(config), ticks, compare, isogenic, maxWork, plannedWork, output, csv, configuration };
+}
+
+async function save(path: string, contents: string): Promise<void> {
+  await mkdir(dirname(resolve(path)), { recursive: true });
+  await writeFile(path, contents, 'utf8');
+}
+
+async function main(): Promise<void> {
+  const args = parseNaturalSelectionArgs(process.argv.slice(2));
+  if (args.help) { process.stdout.write(NATURAL_SELECTION_HELP); return; }
+  process.stderr.write(`Sequential hereditary ecology: ${args.plannedWork} simulation ticks across ${args.plannedWork / args.ticks} condition(s).\n`);
+  const report = runNaturalSelection(args.config, args.ticks, { compare: args.compare, isogenic: args.isogenic });
+  await save(args.output, `${JSON.stringify(report, null, 2)}\n`);
+  if (args.csv) await save(args.csv, naturalSelectionCSV(report));
+  if (args.configuration) await save(args.configuration, `${JSON.stringify(args.config, null, 2)}\n`);
+  for (const condition of report.conditions) {
+    const { summary, stateHash, genetics } = condition.result;
+    process.stdout.write(
+      `${condition.name}: population ${summary.population}; births ${summary.births}; deaths ${summary.deaths}; hash ${stateHash}.\n`
+      + (genetics ? `  Heritable foragers ${genetics.final.population}; diversity ${genetics.initial.diversity.toFixed(8)} → ${genetics.final.diversity.toFixed(8)}; living lineages ${genetics.final.livingLineages}; extinct ${genetics.final.extinctLineages}; maximum generation ${genetics.final.maxGeneration}; heritable births ${genetics.final.heritableBirths}; mutated offspring ${genetics.final.mutatedOffspring}.\n` : ''),
+    );
+  }
+  process.stdout.write(`JSON report: ${resolve(args.output)}\n`);
+  if (args.csv) process.stdout.write(`Time-series CSV: ${resolve(args.csv)}\n`);
+  if (args.configuration) process.stdout.write(`Importable configuration: ${resolve(args.configuration)}\n`);
+  process.stdout.write('Gene-frequency and population changes alone do not demonstrate beneficial adaptation.\n');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error: unknown) => {
+    process.stderr.write(`TraitTide natural selection: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  });
+}
