@@ -13,12 +13,15 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run src/tests",
+    "test:watch": "vitest src/tests",
     "headless": "tsx scripts/headless.ts",
     "evolve": "tsx scripts/evolve.ts",
     "natural-selection": "tsx scripts/natural-selection.ts",
-    "benchmark": "tsx scripts/benchmark.ts"
+    "benchmark": "tsx scripts/benchmark.ts",
+    "verify": "node scripts/verify.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test:browser": "node scripts/browser-check.mjs"
   },
   "dependencies": {
     "lucide-react": "1.74.0",

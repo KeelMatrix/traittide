@@ -1,5 +1,7 @@
 # Simulation validation record
 
+For current alpha checks, see [local verification](LOCAL_VERIFICATION.md).
+
 This historical record covers the baseline simulation under engine 1.0.0. The current release also includes [controller optimization](EVOLUTION.md) and [hereditary ecology](NATURAL_SELECTION.md), which document their own validation. Test totals below describe the baseline validation run rather than the current full suite.
 
 Executed on November 17, 2026, on Windows 10 (10.0.19045), AMD Ryzen 7 5800H, 16 logical cores, Node.js 26.7.0. Browser checks used Chromium 157. This records observations on this machine, not universal performance guarantees.

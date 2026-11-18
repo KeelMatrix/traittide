@@ -4,6 +4,8 @@ TraitTide's `heritable-forager` expresses an individual behavioral genome. Food 
 
 The offline `evolve` optimizer remains a separate workflow. Its `evolved-forager` still uses one configuration-wide parameter set, fixed throughout a simulation. Both controllers call the same decision function; the heritable controller obtains its parameters from the observed individual's genome instead. Observations remain detached, local, and subject to existing perception limits. Genome parameters do not bypass action validation or ecological rules.
 
+For comparisons across several matched seeds, use the [paired study workbench](STUDIES.md).
+
 ## Run an experiment
 
 From the project directory on Windows:
