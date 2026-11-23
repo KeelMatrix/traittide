@@ -10,6 +10,7 @@ export const BIOME_NAMES: Record<Biome, string> = {
 /** A compact ordinary experiment; its complete recipe can be replayed headlessly. */
 export function livingWorldConfig(biome: Biome, seed: number): ExperimentConfig {
   const config = cloneConfig(DEFAULT_CONFIG);
+  config.version = 2;
   config.name = BIOME_NAMES[biome];
   config.seed = seed;
   config.world = { width: 960, height: 576, obstacles: 6, habitat: { version: 1, biome } };

@@ -8,6 +8,7 @@ import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 
 function recipe(biome: Biome, seed = 0) {
   const c = cloneConfig(DEFAULT_CONFIG);
+  c.version = 2;
   c.world = { width: 960, height: 576, obstacles: 6, habitat: { version: 1, biome } };
   c.seed = seed; c.agents.population = 24; c.resources.count = 64;
   c.controllers.forager = { id: 'heritable-forager', parameters: { ...DEFAULT_GENETICS_PARAMETERS } };
@@ -59,6 +60,8 @@ describe('procedural habitats', () => {
 
   it('rejects unsupported generation, empty resources and excessive workloads', () => {
     const c = recipe('meadow');
+    expect(() => validateConfig({ ...c, version: 1 })).toThrow(/habitat recipes require configuration version 2/);
+    expect(() => validateConfig({ ...DEFAULT_CONFIG, version: 2 })).toThrow(/requires a habitat recipe/);
     for (const habitat of [null, { version: 2, biome: 'meadow' }, { version: 1, biome: 'unknown' }, { version: 1, biome: 'meadow', depth: 90 }]) {
       expect(() => validateConfig({ ...c, world: { ...c.world, habitat } })).toThrow(/habitat/);
     }

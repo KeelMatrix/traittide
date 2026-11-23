@@ -50,6 +50,8 @@ describe('natural selection CLI arguments', () => {
   });
 
   const invalid: [string[], string][] = [
+    [['--biome', 'bogus'], 'Choose meadow'],
+    [['--scenario', 'balanced', '--biome', 'wetlands'], 'either --biome'],
     [['--unknown'], 'Unknown argument'],
     [['extra'], 'Unknown argument'],
     [['--seed', '1', '--seed=2'], 'Duplicate'],

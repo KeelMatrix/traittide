@@ -33,7 +33,7 @@ export interface AgentAction {
 export interface ControllerContext { random: () => number; parameters: Readonly<Record<string, number>> }
 export interface AgentController { readonly id: string; readonly version: string; decide(observation: AgentObservation, context: ControllerContext): AgentAction }
 export interface ExperimentConfig {
-  version: 1; name: string; seed: number;
+  version: 1 | 2; name: string; seed: number;
   world: { width: number; height: number; obstacles: number; habitat?: HabitatRecipe };
   simulation: { fixedDeltaTime: number; decisionInterval: number; sampleInterval: number; historyLimit: number; maxPopulation: number };
   agents: { population: number; hunterRatio: number; cooperativeRatio: number; randomRatio: number; speed: number; perception: number; metabolism: number; reproductionThreshold: number; maxAge: number; predatorEfficiency: number };

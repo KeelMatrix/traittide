@@ -40,11 +40,13 @@ function number(value: unknown, name: string, min: number, max: number, integer 
 /** Parse and construct a fresh, validated configuration; never trust imported JSON casts. */
 export function validateConfig(input: unknown): ExperimentConfig {
   const c = record(input, 'Configuration');
-  if (c.version !== 1) throw new Error('Unsupported configuration version. Expected version 1.');
+  if (c.version !== 1 && c.version !== 2) throw new Error('Unsupported configuration version. Use version 1 for classic worlds or version 2 for generated habitats.');
   if (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 120) throw new Error('Experiment name must contain 1–120 characters.');
   const w = record(c.world, 'world'), s = record(c.simulation, 'simulation'), a = record(c.agents, 'agents'), r = record(c.resources, 'resources'), controllers = record(c.controllers, 'controllers');
+  if (c.version === 1 && w.habitat !== undefined) throw new Error('Generated habitat recipes require configuration version 2.');
+  if (c.version === 2 && w.habitat === undefined) throw new Error('Configuration version 2 requires a habitat recipe.');
   const result: ExperimentConfig = {
-    version: 1, name: c.name, seed: number(c.seed, 'seed', 0, 4294967295, true),
+    version: c.version, name: c.name, seed: number(c.seed, 'seed', 0, 4294967295, true),
     world: { width: number(w.width, 'world.width', 100, 10000), height: number(w.height, 'world.height', 100, 10000), obstacles: number(w.obstacles, 'world.obstacles', 0, 200, true) },
     simulation: { fixedDeltaTime: number(s.fixedDeltaTime, 'fixedDeltaTime', 0.01, 0.1), decisionInterval: number(s.decisionInterval, 'decisionInterval', 1, 30, true), sampleInterval: number(s.sampleInterval, 'sampleInterval', 1, 3000, true), historyLimit: number(s.historyLimit, 'historyLimit', 2, 5000, true), maxPopulation: number(s.maxPopulation, 'maxPopulation', 1, 10000, true) },
     agents: { population: number(a.population, 'population', 0, 10000, true), hunterRatio: number(a.hunterRatio, 'hunterRatio', 0, 1), cooperativeRatio: number(a.cooperativeRatio, 'cooperativeRatio', 0, 1), randomRatio: number(a.randomRatio, 'randomRatio', 0, 1), speed: number(a.speed, 'speed', 1, 150), perception: number(a.perception, 'perception', 10, 400), metabolism: number(a.metabolism, 'metabolism', 0, 10), reproductionThreshold: number(a.reproductionThreshold, 'reproductionThreshold', 50, 200), maxAge: number(a.maxAge, 'maxAge', 5, 10000), predatorEfficiency: number(a.predatorEfficiency, 'predatorEfficiency', 0, 2) },

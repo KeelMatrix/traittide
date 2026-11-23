@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExperimentConfig } from '../src/engine/types';
 import { presetConfig, validateConfig } from '../src/experiments/config';
+import { livingWorldConfig } from '../src/experiments/livingWorld';
+import { BIOMES, type Biome } from '../src/engine/Terrain';
 import { naturalSelectionCSV, runNaturalSelection } from '../src/experiments/NaturalSelection';
 import { StudyRunner, STUDY_LIMITS, parseStudy, parseStudySeeds, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
 import { compareStudyEvidence, verificationTicks } from '../src/experiments/StudyVerification';
@@ -14,6 +16,8 @@ Usage: npm.cmd run natural-selection -- [options]
                            Use alone. Exit 0 for match, 2 for mismatch, 1 for errors.
   --scenario NAME          balanced, scarcity, predators, cooperation
                            (default: balanced)
+  --biome NAME             Use a Living Worlds habitat instead of a Lab scenario
+                           (meadow, drylands, wetlands; default 54 creatures)
   --seed N                 Ecology seed, 0–4294967295 (default: 42)
   --seeds LIST             Run a paired study with 1–12 distinct comma-separated seeds
   --ticks N                Ticks per condition, 1–180000 (default: 18000)
@@ -51,7 +55,7 @@ Example:
 `;
 
 const VALUE_FLAGS = new Set([
-  'scenario', 'seed', 'seeds', 'ticks', 'population', 'founder-spread', 'mutation-rate',
+  'scenario', 'biome', 'seed', 'seeds', 'ticks', 'population', 'founder-spread', 'mutation-rate',
   'mutation-magnitude', 'sample-interval', 'history-limit', 'max-work', 'output', 'csv', 'config',
 ]);
 const BOOLEAN_FLAGS = new Set(['compare', 'isogenic', 'stdout']);
@@ -117,10 +121,15 @@ export function parseNaturalSelectionArgs(args: readonly string[]): NaturalSelec
     values.set(flag, value);
   }
 
-  const config = presetConfig(values.get('scenario') ?? 'balanced');
+  const seed = integer(values.get('seed') ?? '42', 'seed', 0, 4_294_967_295);
+  const biome = values.get('biome') as Biome | undefined;
+  if (biome !== undefined && !BIOMES.includes(biome)) throw new Error('Choose meadow, drylands, or wetlands for --biome.');
+  if (biome && values.has('scenario')) throw new Error('Choose either --biome or --scenario.');
+  const config = biome ? livingWorldConfig(biome, seed) : presetConfig(values.get('scenario') ?? 'balanced');
   config.name = `${config.name}: hereditary ecology`;
-  config.seed = integer(values.get('seed') ?? '42', 'seed', 0, 4_294_967_295);
-  config.agents.population = integer(values.get('population') ?? '240', 'population', 1, 500);
+  config.seed = seed;
+  config.agents.population = integer(values.get('population') ?? (biome ? String(config.agents.population) : '240'), 'population', 1, 500);
+  config.simulation.maxPopulation = Math.max(config.agents.population, config.simulation.maxPopulation);
   config.simulation.sampleInterval = integer(values.get('sample-interval') ?? '300', 'sample-interval', 1, 3000);
   config.simulation.historyLimit = integer(values.get('history-limit') ?? (values.has('seeds') ? '160' : '600'), 'history-limit', 2, 5000);
   config.controllers.forager = {

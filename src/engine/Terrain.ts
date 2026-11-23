@@ -14,6 +14,7 @@ export interface GeneratedTerrain {
 const CELL_SIZE = 24;
 export function validateHabitat(config: ExperimentConfig): void {
   const { width, height, obstacles, habitat } = config.world;
+  if (config.version !== 2) throw new Error('Generated habitat recipes require configuration version 2.');
   if (!habitat || habitat.version !== 1 || !BIOMES.includes(habitat.biome)) throw new Error('Unsupported habitat generator or biome.');
   if (!Number.isInteger(config.seed) || config.seed < 0 || config.seed > 0xffff_ffff) throw new Error('Habitat seed must be an unsigned 32-bit integer.');
   if (![width, height].every(v => Number.isInteger(v) && v >= 240 && v <= 2400)) throw new Error('Habitat dimensions must be integers from 240 to 2400.');

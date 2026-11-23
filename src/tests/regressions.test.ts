@@ -164,6 +164,7 @@ describe('actual simulation worker protocol', () => {
 
   it('sends generated terrain once per world epoch and sleeps while paused', () => {
     const config = smallConfig();
+    config.version = 2;
     config.world = { width: 480, height: 360, obstacles: 2, habitat: { version: 1, biome: 'meadow' } };
     config.resources.count = 12;
     send({ type: 'reset', config, job: 8 });

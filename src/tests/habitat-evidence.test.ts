@@ -8,6 +8,7 @@ import { SPECIES, type AgentController } from '../engine/types';
 
 function config() {
   const c = cloneConfig(DEFAULT_CONFIG);
+  c.version = 2;
   c.world = { width: 480, height: 264, obstacles: 4, habitat: { version: 1, biome: 'wetlands' } };
   c.agents.population = 12; c.resources.count = 24;
   c.controllers.forager = { id: 'heritable-forager', parameters: { ...DEFAULT_GENETICS_PARAMETERS } };
