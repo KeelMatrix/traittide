@@ -1,5 +1,8 @@
 import type { Agent, SimulationSnapshot, Species, Vec2 } from '../engine/types';
 import { Camera } from './Camera';
+import type { GeneratedTerrain } from '../engine/Terrain';
+import { drawBerrySprig, paintTerrain } from './HabitatArt';
+import { drawAnimal, drawWorldEvents } from './CreatureArt';
 
 export interface RenderOptions {
   trails: boolean;
@@ -11,6 +14,8 @@ export interface RenderOptions {
   follow: boolean;
   paused?: boolean;
   batchRunning?: boolean;
+  terrain?: GeneratedTerrain | null;
+  reducedMotion?: boolean;
 }
 
 interface Pose extends Vec2 { angle: number }
@@ -37,6 +42,8 @@ export class CanvasRenderer {
   private lastSnapshotAt = 0;
   private interpolationDuration = 0;
   private worldKey = '';
+  private landscape?: { terrain: GeneratedTerrain; sheet: HTMLCanvasElement };
+  private followedId: number | null = null;
   private left = 0;
   private top = 0;
   private right = 0;
@@ -58,7 +65,9 @@ export class CanvasRenderer {
   }
 
   fit(snapshot: SimulationSnapshot): void {
-    this.camera.fit(snapshot.config.world.width, snapshot.config.world.height);
+    const { width, height } = snapshot.config.world;
+    this.camera.fit(width, height);
+    if (snapshot.terrainId) this.camera.zoom = Math.min(this.camera.width / width, this.camera.height / height);
   }
 
   clearTrails(): void {
@@ -73,6 +82,8 @@ export class CanvasRenderer {
     this.lastSnapshotTick = -1;
     this.lastSnapshotAt = 0;
     this.interpolationDuration = 0;
+    this.landscape = undefined;
+    this.followedId = null;
   }
 
   pick(screenX: number, screenY: number, snapshot: SimulationSnapshot): number | null {
@@ -92,16 +103,22 @@ export class CanvasRenderer {
   render(snapshot: SimulationSnapshot, options: RenderOptions, now = performance.now()): void {
     const { ctx, camera } = this;
     const { width, height } = snapshot.config.world;
-    const key = `${snapshot.config.seed}:${width}:${height}`;
+    const key = options.terrain?.id ?? `${snapshot.config.seed}:${width}:${height}`;
     if (key !== this.worldKey || snapshot.tick < this.lastSnapshotTick) this.reset();
     this.worldKey = key;
     snapshot = { ...snapshot, agents: this.interpolate(snapshot, options, now) };
     this.sampleTrails(snapshot);
     const selected = options.selectedId === null ? undefined : snapshot.agents.find(agent => agent.id === options.selectedId);
     if (options.follow && selected) {
-      camera.x = selected.x;
-      camera.y = selected.y;
-    }
+      if (options.terrain) {
+        if (this.followedId !== selected.id) camera.zoom = Math.max(camera.zoom, 1.65);
+        const marginX = Math.min(width / 2, camera.width / (2 * camera.zoom));
+        const marginY = Math.min(height / 2, camera.height / (2 * camera.zoom));
+        camera.x = Math.max(marginX, Math.min(width - marginX, selected.x));
+        camera.y = Math.max(marginY, Math.min(height - marginY, selected.y));
+      } else { camera.x = selected.x; camera.y = selected.y; }
+      this.followedId = selected.id;
+    } else this.followedId = null;
     const start = camera.screenToWorld(0, 0);
     const end = camera.screenToWorld(camera.width, camera.height);
     this.left = start.x;
@@ -111,7 +128,7 @@ export class CanvasRenderer {
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#0d1513';
+    ctx.fillStyle = options.terrain ? '#35483d' : '#0d1513';
     ctx.fillRect(0, 0, camera.width, camera.height);
     ctx.save();
     ctx.translate(camera.width / 2, camera.height / 2);
@@ -124,12 +141,22 @@ export class CanvasRenderer {
     ctx.rect(0, 0, width, height);
     ctx.clip();
 
-    this.drawTexture(width, height, options.grid);
-    this.drawFood(snapshot);
-    this.drawObstacles(snapshot);
+    if (options.terrain) {
+      if (this.landscape?.terrain !== options.terrain) {
+        this.landscape = { terrain: options.terrain, sheet: paintTerrain(options.terrain, snapshot.obstacles) };
+      }
+      ctx.drawImage(this.landscape.sheet, 0, 0, width, height);
+      if (options.grid) this.drawTexture(width, height, true);
+      for (const food of snapshot.food) if (this.visible(food.x, food.y)) drawBerrySprig(ctx, food);
+    } else {
+      this.drawTexture(width, height, options.grid);
+      this.drawFood(snapshot);
+      this.drawObstacles(snapshot);
+    }
     if (options.trails) this.drawTrails(snapshot);
     if (options.perception && selected) this.drawPerception(selected);
-    this.drawAgents(snapshot, options.highlightedLineageId ?? null);
+    this.drawAgents(snapshot, options.highlightedLineageId ?? null, options);
+    if (options.terrain) drawWorldEvents(ctx, snapshot, camera.zoom, Boolean(options.reducedMotion));
     if (selected) this.drawSelection(selected);
     if (options.labels) this.drawLabels(snapshot);
 
@@ -156,7 +183,7 @@ export class CanvasRenderer {
       this.lastSnapshotAt = now;
     }
     // Pausing and single-stepping reveal the exact latest state, including on resume.
-    if (options.paused && !options.batchRunning) this.interpolationDuration = 0;
+    if ((options.paused && !options.batchRunning) || options.reducedMotion) this.interpolationDuration = 0;
     const fraction = this.interpolationDuration ? Math.max(0, Math.min(1, (now - this.lastSnapshotAt) / this.interpolationDuration)) : 1;
     for (const { previous, current, displayed } of this.interpolation.values()) {
       displayed.x = fraction === 1 ? current.x : previous.x + (current.x - previous.x) * fraction;
@@ -294,13 +321,21 @@ export class CanvasRenderer {
     ctx.setLineDash([]);
   }
 
-  private drawAgents(snapshot: SimulationSnapshot, highlightedLineageId: number | null): void {
+  private drawAgents(snapshot: SimulationSnapshot, highlightedLineageId: number | null, options: RenderOptions): void {
     const { ctx, camera } = this;
     const belongsToLineage = (agent: Agent) => agent.controller === 'heritable-forager' && agent.lineageId === highlightedLineageId;
     // Keep the normal rendering path identical; the extra pass is purely visual.
     const passes = highlightedLineageId === null ? [false] : [false, true];
     for (const highlighted of passes) {
       ctx.globalAlpha = highlightedLineageId === null || highlighted ? 1 : 0.5;
+      if (options.terrain) {
+        for (const agent of snapshot.agents) {
+          if (!this.visible(agent.x, agent.y, Math.max(20, 19 / camera.zoom))) continue;
+          if (highlightedLineageId !== null && belongsToLineage(agent) !== highlighted) continue;
+          drawAnimal(ctx, agent, camera.zoom, Boolean(options.reducedMotion));
+        }
+        continue;
+      }
       for (const species of SPECIES) {
         ctx.beginPath();
         const size = Math.max(species === 'hunter' ? 8 : 6.5, 3.7 / camera.zoom);
@@ -345,12 +380,12 @@ export class CanvasRenderer {
     ctx.beginPath();
     ctx.arc(agent.x, agent.y, radius, 0, TAU);
     ctx.lineWidth = 1.2 / camera.zoom;
-    ctx.strokeStyle = COLORS[agent.species];
+    ctx.strokeStyle = this.landscape ? '#2c4435' : COLORS[agent.species];
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(agent.x, agent.y, radius + 4 / camera.zoom, 0, TAU);
     ctx.lineWidth = 0.6 / camera.zoom;
-    ctx.strokeStyle = `${COLORS[agent.species]}44`;
+    ctx.strokeStyle = this.landscape ? '#fdf2c8' : `${COLORS[agent.species]}44`;
     ctx.stroke();
     const energy = Math.max(0, Math.min(1, agent.energy / agent.traits.maxEnergy));
     const barWidth = 22 / camera.zoom;
@@ -366,9 +401,13 @@ export class CanvasRenderer {
     ctx.font = `${9 / camera.zoom}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillStyle = '#c0cbbf';
+    ctx.fillStyle = this.landscape ? '#233c31' : '#c0cbbf';
     for (const agent of snapshot.agents) {
       if (!this.visible(agent.x, agent.y, 20 / camera.zoom)) continue;
+      if (this.landscape) {
+        ctx.strokeStyle = '#f8efd2'; ctx.lineWidth = 2.1 / camera.zoom;
+        ctx.strokeText(`#${agent.id}`, agent.x, agent.y - 12 / camera.zoom);
+      }
       ctx.fillText(`#${agent.id}`, agent.x, agent.y - 12 / camera.zoom);
     }
   }

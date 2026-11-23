@@ -1,0 +1,208 @@
+import { memo, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, ChevronDown, Compass, Dices, Download, Droplets, LocateFixed, Map, Mountain, Pause, Play, RotateCcw, SkipForward, Sprout, Waves } from 'lucide-react';
+import { BIOMES, type Biome, type GeneratedTerrain } from '../engine/Terrain';
+import { SPECIES, type Agent, type Behavior, type ExperimentConfig, type SimulationSnapshot, type Species } from '../engine/types';
+import { BIOME_NAMES } from '../experiments/livingWorld';
+import { freshWorldSeed, type useWorldPreview } from '../useWorldPreview';
+import { send } from '../store';
+import type { WorkerStatus } from '../workers/protocol';
+import { SimulationViewport } from './SimulationViewport';
+import { CreaturePortrait, WorldPortrait } from './WorldPortrait';
+import '../living.css';
+
+const habitats = {
+  meadow: { caption: 'Fertile grassland', description: 'Food grows in clusters across connected grassland. Fertile patches refill faster.' },
+  drylands: { caption: 'Scattered oases', description: 'Food grows around scattered oases and replenishes slowly. Rough ground slows creatures.' },
+  wetlands: { caption: 'Channels and shallows', description: 'Food lines the shores. Shallow crossings connect the banks, while deep water blocks movement.' },
+};
+const inhabitants: Record<Species, { name: string; role: string; note: string }> = {
+  forager: { name: 'Hare', role: 'Forager', note: 'Seeks food and avoids hunters. Each hare inherits its own behavioral parameters.' },
+  cooperator: { name: 'Badger', role: 'Cooperator', note: 'Looks for food and can share surplus energy with nearby allies.' },
+  hunter: { name: 'Fox', role: 'Hunter', note: 'Pursues nearby prey and can gain energy from a successful hunt.' },
+  random: { name: 'Beetle', role: 'Wanderer', note: 'Wanders the habitat and eats available food within reach.' },
+};
+const activities: Record<Behavior, string> = {
+  searching: 'Exploring the habitat.', foraging: 'Seeking a food source.', fleeing: 'Moving away from a nearby hunter.',
+  hunting: 'Pursuing nearby prey.', resting: 'Resting to conserve energy.', sharing: 'Trying to share energy with a nearby ally.',
+};
+
+function HabitatStamp({ biome }: { biome: Biome }) {
+  // Small atlas illustrations identify biome families; the large map is always the generated world.
+  return <svg viewBox="0 0 76 50" aria-hidden="true" className="lw-stamp">
+    {biome === 'meadow' ? <>
+      <path fill="#e5e1b9" d="M0 0h76v50H0z"/><circle cx="57" cy="13" r="6" fill="#f9efc3"/>
+      <path d="M0 26Q14 11 29 22T76 17V50H0" fill="#839b6e"/><path d="M0 34Q18 20 42 29T76 25V50H0" fill="#526f53"/>
+      <path d="M0 45Q23 26 47 36T76 35V50H0" fill="#2f5143"/><path stroke="#afbb87" d="m15 39-2-5m2 5 3-7m17 4-2-6m2 6 3-9m19 14 2-8m3 5 2-5"/>
+    </> : biome === 'drylands' ? <>
+      <path fill="#f0d7a6" d="M0 0h76v50H0z"/><circle cx="20" cy="14" r="7" fill="#fff1b8"/>
+      <path d="m0 31 16-7 9 3 16-13 9 5 9-6 17 13v24H0" fill="#ba8865"/><path d="m0 35 18-5 9 2 17-10 12 6 20-8v30H0" fill="#94624a"/>
+      <path d="M0 42q22-10 44-6t32-1v15H0" fill="#cc9e67"/><path d="m0 46 25-4 18 2 18-2 15 1" fill="none" stroke="#e2bd80"/>
+    </> : <>
+      <path fill="#c4d9cd" d="M0 0h76v50H0z"/><circle cx="56" cy="13" r="6" fill="#e8eacb"/>
+      <path d="M0 29q16-10 34-5t42-4v30H0" fill="#729b8b"/><path d="M0 30q23-9 41 1L24 39h52v11H0" fill="#427674"/>
+      <path d="M0 38q16-9 36-6L17 43q20 0 45 7H0" fill="#98aa78"/><path stroke="#526d53" strokeWidth="1.4" d="m7 37-1-12m1 12 3-10m4 8 1-11m47 3 1-12m3 12 2-8"/>
+    </>}
+  </svg>;
+}
+
+const HabitatKey = memo(function HabitatKey({ terrain, hasRocks }: { terrain: GeneratedTerrain; hasRocks: boolean }) {
+  const ground = new Set(terrain.cells);
+  return <div className="lw-key" aria-label="Habitat key">
+    <span><Sprout size={14}/> Food</span>{hasRocks && <span><Mountain size={14}/> Rock</span>}
+    {ground.has('fertile') && <span><i className="lw-soil fertile"/> Fertile ground</span>}
+    {ground.has('rough') && <span><i className="lw-soil rough"/> Rough ground · slow</span>}
+    {ground.has('water') && <span><Waves size={15}/> Deep water · blocked</span>}
+    {ground.has('shallow') && <span><Droplets size={14}/> Shallows · slow</span>}
+  </div>;
+});
+function FieldGuide({ heritable = true }: { heritable?: boolean }) {
+  return <section className="lw-fieldguide" aria-labelledby="fieldguide-title">
+    <h2 id="fieldguide-title">Meet the inhabitants</h2>
+    <div className="lw-species-grid">{SPECIES.map(species => <article key={species}>
+      <CreaturePortrait species={species}/><div><h3>{inhabitants[species].name}</h3><span>{inhabitants[species].role}</span></div>
+      <p>{species === 'forager' && !heritable ? 'Seeks nearby food and avoids hunters using the configured forager policy.' : inhabitants[species].note}</p>
+    </article>)}</div>
+  </section>;
+}
+type Preview = ReturnType<typeof useWorldPreview>;
+interface SelectionProps {
+  preview: Preview;
+  onStart(config: ExperimentConfig): void;
+  hasActive: boolean;
+  onReturn?: () => void;
+}
+export function WorldSelection({ preview, onStart, hasActive, onReturn }: SelectionProps) {
+  const { selection: { biome, seed }, select, cancel, outcome } = preview;
+  const [seedText, setSeedText] = useState(String(seed));
+  const [seedError, setSeedError] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const restoreAfterRetry = useRef(false);
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (outcome.kind === 'ready' && restoreAfterRetry.current) {
+      if (document.activeElement === document.body) startButton.current?.focus({ preventScroll: true });
+      restoreAfterRetry.current = false;
+    }
+  }, [outcome.kind]);
+  function change(nextBiome: Biome, nextSeed: number) {
+    setSeedText(String(nextSeed));
+    setSeedError('');
+    select(nextBiome, nextSeed);
+  }
+  function applySeed() {
+    const trimmed = seedText.trim();
+    if (!/^\d+$/.test(trimmed) || Number(trimmed) > 0xffffffff) {
+      setSeedError('Enter a whole number from 0 to 4294967295.');
+      return;
+    }
+    change(biome, Number(trimmed));
+  }
+  const ready = outcome.kind === 'ready' ? outcome.data : null;
+  return <main className="lw-page">
+    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Choose a habitat, then follow an individual life.</p></div>
+      {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
+    </div>
+    <div className="lw-layout">
+      <section className="lw-map-card" aria-label="World preview">
+        <header><div><span className="lw-overline"><Map size={13}/> Habitat preview</span><h2>{BIOME_NAMES[biome]}</h2></div>
+          <span className="lw-map-code">Seed <b>{seed}</b></span></header>
+        <div className="lw-portrait" aria-busy={outcome.kind === 'generating'}>
+          {ready ? <WorldPortrait terrain={ready.terrain} snapshot={ready.snapshot}/> :
+            <div className="lw-placeholder"><Compass size={32}/><p role={outcome.kind === 'error' ? 'alert' : 'status'}>{outcome.kind === 'error' ? outcome.message : outcome.kind === 'cancelled' ? 'Preview cancelled.' : 'Generating habitatâ€¦'}</p>
+              {outcome.kind === 'generating' ? <button className="lw-secondary" onClick={cancel}>Cancel preview</button> : <button className="lw-secondary" onClick={() => { restoreAfterRetry.current = true; change(biome, seed); }}>Retry preview</button>}
+            </div>}
+        </div>
+        <div className="lw-map-caption"><span className="lw-condition" role="status">{ready ? 'Preview ready' : outcome.kind === 'generating' ? 'Generating' : 'Preview unavailable'}</span>
+          {ready && <span>{ready.snapshot.agents.length} creatures <i/> {ready.snapshot.food.length} food sites</span>}</div>
+        {ready && <div className="lw-map-id">Habitat ID <code data-testid="world-id">{ready.terrain.id}</code></div>}
+      </section>
+      <section className="lw-selector" aria-labelledby="choose-biome"><h2 id="choose-biome">Choose a biome</h2>
+        <div className="lw-biomes">{BIOMES.map(item => <button key={item} aria-label={BIOME_NAMES[item]} aria-pressed={item === biome}
+          onClick={() => { if (item !== biome) change(item, seed); }} className="lw-biome">
+          <HabitatStamp biome={item}/><span><strong>{BIOME_NAMES[item]}</strong><small>{habitats[item].caption}</small></span>
+          <span className="lw-biome-check">{item === biome && <Check size={12}/>}</span>
+        </button>)}</div>
+        <p className="lw-rule">{habitats[biome].description}</p>
+        <div className="lw-seed-tools"><button className="lw-link" onClick={() => change(biome, freshWorldSeed())}><Dices size={15}/> New seed</button>
+          <details className="lw-advanced"><summary>Advanced seed <ChevronDown size={13}/></summary><form onSubmit={event => { event.preventDefault(); applySeed(); }}>
+            <label>World seed<input inputMode="numeric" value={seedText} onChange={event => setSeedText(event.target.value)} aria-invalid={!!seedError}/></label>
+            {seedError && <p role="alert">{seedError}</p>}<button className="lw-secondary">Preview seed</button>
+          </form></details></div>
+        <button ref={startButton} className="lw-start" disabled={!ready} onClick={() => { if (ready) onStart(ready.snapshot.config); }}>Start this world <ArrowRight size={17}/></button>
+        {hasActive && <p className="lw-change-note">Starting replaces the active experiment. Previewing leaves it running or paused as you set it.</p>}
+      </section>
+    </div>
+    {ready && <HabitatKey terrain={ready.terrain} hasRocks={ready.snapshot.obstacles.length > 0}/>}<FieldGuide/>
+  </main>;
+}
+
+function SelectedCreature({ agent, selectedId, follow, onFollow, onInspect, population }:
+  { agent?: Agent; selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; population: number }) {
+  const entry = agent && inhabitants[agent.species];
+  const focusAfterInspect = useRef(false);
+  const followButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (agent && focusAfterInspect.current) {
+      focusAfterInspect.current = false;
+      followButton.current?.focus({ preventScroll: true });
+    }
+  }, [agent?.id]);
+  return <section className="lw-notebook" aria-labelledby="lw-observer-heading">
+    <span className="lw-overline"><Compass size={14}/> Field notes</span>
+    <h2 id="lw-observer-heading">{agent && entry ? entry.name + ' #' + agent.id : 'Creature observer'}</h2>
+    {agent && entry ? <>
+      <div className="lw-animal"><CreaturePortrait species={agent.species}/><span>{entry.role}<small>Generation {agent.generation}</small></span></div>
+      <p className="lw-behavior">{activities[agent.behavior]}</p>
+      <dl className="lw-vitals"><div><dt>Energy</dt><dd>{Math.round(agent.energy)} / {Math.round(agent.traits.maxEnergy)}</dd></div><div><dt>Nearby food sites</dt><dd>{agent.perceived.food}</dd></div>
+      {agent.parentId !== null && <div><dt>Parent</dt><dd>#{agent.parentId}</dd></div>}</dl>
+      <p>{agent.controller === 'heritable-forager' ? 'This forager inherits eight behavioral parameters. Offspring can inherit changes.' : agent.controller === 'evolved-forager' ? 'This forager uses a shared set of fixed behavioral parameters, which can be optimized offline in Lab.' : 'This creature follows a fixed rule-based policy.'}</p>
+      <button ref={followButton} className="lw-secondary" aria-pressed={follow} onClick={onFollow}><LocateFixed size={15}/>{follow ? 'Stop following' : 'Follow creature'}</button>
+    </> : <><p>{selectedId !== null ? 'The selected creature has died.' : population === 0 ? 'No living creatures remain in this world.' : 'Select a creature on the map to see its current behavior, energy and family.'}</p>
+      <button className="lw-secondary" disabled={!population} onClick={() => { focusAfterInspect.current = true; onInspect(); }}><LocateFixed size={15}/> Inspect a creature</button></>}
+  </section>;
+}
+
+interface LiveProps {
+  snapshot: SimulationSnapshot; terrain: GeneratedTerrain; status: WorkerStatus;
+  selectedId: number | null; onSelect(id: number | null): void; follow: boolean; onFollow(follow: boolean): void;
+  onChoose(): void; onRestart(): void; onExport(): void;
+}
+export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, follow, onFollow, onChoose, onRestart, onExport }: LiveProps) {
+  const { metrics } = snapshot;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, [terrain.id]);
+  const selected = snapshot.agents.find(agent => agent.id === selectedId);
+  const eventNames = { feeding: 'ate food', hunting: 'attacked prey', sharing: 'shared energy', birth: 'was born', death: 'died' };
+  const latestEvent = snapshot.events?.filter(event => event.agentId === selectedId).at(-1);
+  return <main className="lw-page lw-live">
+    <div className="lw-intro"><div><span className="lw-overline">Living Worlds <span aria-hidden="true">/</span> Active habitat</span><h1 tabIndex={-1} ref={heading}>{BIOME_NAMES[terrain.biome]}</h1>
+      <p>Seed {snapshot.config.seed} <i/> Habitat ID <code data-testid="world-id">{terrain.id}</code></p></div>
+      <button className="lw-secondary" onClick={onChoose}><Map size={15}/> Choose another world</button>
+    </div>
+    <div className="lw-layout"><section className="lw-map-card lw-live-map" aria-label="Living habitat">
+      <SimulationViewport selectedId={selectedId} onSelect={onSelect} follow={follow} onFollow={onFollow}/>
+      <div className="lw-transport">
+        <button className="lw-play" aria-label={status.paused ? 'Resume simulation' : 'Pause simulation'} onClick={() => send({ type: 'pause', paused: !status.paused })}>
+          {status.paused ? <Play size={16}/> : <Pause size={16}/>} {status.paused ? 'Resume' : 'Pause'}</button>
+        <button className="lw-secondary" aria-label="Single step" onClick={() => send({ type: 'step' })}><SkipForward size={16}/> Step</button>
+        <label>Speed <select aria-label="Playback speed" value={status.speed} onChange={event => send({ type: 'speed', speed: Number(event.target.value) })}>
+          {[0.25, 0.5, 1, 2, 5, 10].map(speed => <option key={speed} value={speed}>{speed}Ã—</option>)}</select></label>
+        <span className="lw-clock"><b>{status.paused ? 'Paused' : 'Running'}</b> Â· Tick <span data-testid="tick">{snapshot.tick}</span></span>
+      </div><HabitatKey terrain={terrain} hasRocks={snapshot.obstacles.length > 0}/>
+    </section>
+    <aside className="lw-observations">
+      <SelectedCreature agent={selected} selectedId={selectedId} population={metrics.population} follow={follow} onFollow={() => onFollow(!follow)}
+        onInspect={() => onSelect(snapshot.agents.find(agent => agent.species === 'forager')?.id ?? snapshot.agents[0]?.id ?? null)}/>
+      {latestEvent && <p className="lw-event">At tick {latestEvent.tick}, creature #{latestEvent.agentId} {eventNames[latestEvent.kind]}.</p>}
+      <section className="lw-census"><h2>World census</h2><dl className="lw-vitals">
+        <div><dt>Living creatures</dt><dd>{metrics.population}</dd></div><div><dt>Births</dt><dd>{metrics.births}</dd></div><div><dt>Deaths</dt><dd>{metrics.deaths}</dd></div>
+      </dl></section>
+      <div className="lw-world-actions"><button className="lw-link" onClick={onRestart}><RotateCcw size={14}/>Restart this world</button><button className="lw-link" onClick={onExport}><Download size={14}/>Export result</button></div>
+    </aside></div><FieldGuide heritable={snapshot.config.controllers.forager.id === 'heritable-forager'}/>
+  </main>;
+}

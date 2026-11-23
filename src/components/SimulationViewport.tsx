@@ -14,24 +14,28 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
   const onSelectRef = useRef(onSelect), onFollowRef = useRef(onFollow); onSelectRef.current = onSelect; onFollowRef.current = onFollow;
   useEffect(() => {
     const canvas = canvasRef.current!, host = hostRef.current!, renderer = new CanvasRenderer(canvas); rendererRef.current = renderer;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0, frames = 0, start = performance.now(), epoch = -1, lastSnapshotTick = -1;
-    const observer = new ResizeObserver(() => { renderer.resize(host.clientWidth, host.clientHeight); const snapshot = getStore().snapshot; if (snapshot) renderer.fit(snapshot); invalidate(); });
+    const observer = new ResizeObserver(() => { renderer.resize(host.clientWidth, host.clientHeight); const snapshot = getStore().snapshot; if (snapshot) renderer.fit(snapshot); setZoom(Math.round(renderer.camera.zoom * 100)); invalidate(); });
     observer.observe(host);
     const render = (now: number) => {
       frame = 0;
       const current = getStore(), snapshot = current.snapshot;
       if (snapshot) {
-        if (epoch !== current.epoch) { renderer.fit(snapshot); renderer.reset(); epoch = current.epoch; }
-        renderer.render(snapshot, { ...latest.current, paused: current.status.paused, batchRunning: current.status.batchRemaining > 0 }, now);
+        if (epoch !== current.epoch) { renderer.fit(snapshot); renderer.reset(); setZoom(Math.round(renderer.camera.zoom * 100)); epoch = current.epoch; }
+        const previousZoom = renderer.camera.zoom;
+        renderer.render(snapshot, { ...latest.current, terrain: current.terrain, reducedMotion: motion.matches, paused: current.status.paused, batchRunning: current.status.batchRemaining > 0 }, now);
+        if (renderer.camera.zoom !== previousZoom) setZoom(Math.round(renderer.camera.zoom * 100));
         lastSnapshotTick = snapshot.tick;
       }
       frames++;
       if (now - start > 1000) { setFps(Math.round(frames * 1000 / (now - start))); setZoom(Math.round(renderer.camera.zoom * 100)); frames = 0; start = now; }
-      if (snapshot && (!current.status.paused || current.status.batchRemaining > 0)) invalidate();
+      if (!motion.matches && snapshot && (!current.status.paused || current.status.batchRemaining > 0)) invalidate();
       else { setFps(0); frames = 0; start = now; }
     };
     function invalidate() { if (!frame) frame = requestAnimationFrame(render); }
     redraw.current = invalidate;
+    motion.addEventListener('change', invalidate);
     const unsubscribe = subscribeSimulation(invalidate);
     invalidate();
     let drag: { x: number; y: number; moved: number } | null = null;
@@ -50,7 +54,7 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
     const wheel = (event: WheelEvent) => { event.preventDefault(); const rect = canvas.getBoundingClientRect(); renderer.camera.zoomAt(Math.exp(-event.deltaY * 0.001), event.clientX - rect.left, event.clientY - rect.top); setZoom(Math.round(renderer.camera.zoom * 100)); invalidate(); };
     const cancel = () => { drag = null; };
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('wheel', wheel, { passive: false });
-    return () => { unsubscribe(); redraw.current = () => {}; cancelAnimationFrame(frame); observer.disconnect(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', cancel); canvas.removeEventListener('wheel', wheel); rendererRef.current = null; };
+    return () => { unsubscribe(); redraw.current = () => {}; cancelAnimationFrame(frame); observer.disconnect(); motion.removeEventListener('change', invalidate); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', cancel); canvas.removeEventListener('wheel', wheel); rendererRef.current = null; };
   }, []);
   useEffect(() => { redraw.current(); }, [selectedId, highlightedLineageId, follow, options]);
   const zoomBy = (factor: number) => {
@@ -64,7 +68,7 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
   return <div className="viewport-shell">
     <div className="viewport" ref={hostRef}>
       <canvas ref={canvasRef} aria-label="Interactive ecosystem. Click an agent to inspect, drag to pan, scroll to zoom." role="img" />
-      <div className="world-label"><span className="pulse-dot"/> LIVE ENVIRONMENT <span className="world-divider"/> {highlightedLineageId === null ? 'WORLD 01' : <span role="status">Lineage #{highlightedLineageId} highlighted</span>}</div>
+      <div className="world-label"><span className="pulse-dot"/> {getStore().status.paused ? 'PAUSED' : 'LIVE'} <span className="world-divider"/> {highlightedLineageId === null ? (getStore().terrain?.biome.toUpperCase() ?? 'ENVIRONMENT') : <span role="status">Lineage #{highlightedLineageId} highlighted</span>}</div>
       <div className="performance"><span>{fps} <small>FPS</small></span><span>{zoom}<small>%</small></span></div>
       <div className="view-tools">
         {([{ key: 'trails', label: 'Movement trails', Icon: Route }, { key: 'perception', label: 'Selected agent perception', Icon: Eye }, { key: 'grid', label: 'Spatial grid', Icon: Grid2X2 }, { key: 'labels', label: 'Agent labels', Icon: Tag }] as const).map(({ key, label, Icon }) => <button key={key} className={`icon-button ${options[key] ? 'active' : ''}`} title={label} aria-label={label} aria-pressed={options[key]} onClick={() => toggle(key)}><Icon size={16}/></button>)}

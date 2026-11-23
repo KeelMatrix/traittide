@@ -162,6 +162,27 @@ describe('actual simulation worker protocol', () => {
     expect(messages.filter(message => message.type === 'error')).toHaveLength(0);
   });
 
+  it('sends generated terrain once per world epoch and sleeps while paused', () => {
+    const config = smallConfig();
+    config.world = { width: 480, height: 360, obstacles: 2, habitat: { version: 1, biome: 'meadow' } };
+    config.resources.count = 12;
+    send({ type: 'reset', config, job: 8 });
+    const first = state();
+    expect(first.terrain?.cells.length).toBeGreaterThan(0);
+    expect(first.snapshot.terrainId).toBe(first.terrain!.id);
+    expect(first.snapshot).not.toHaveProperty('terrain');
+    send({ type: 'step', job: 8 });
+    expect(state().snapshot.terrainId).toBe(first.terrain!.id);
+    expect(state()).not.toHaveProperty('terrain');
+    expect(vi.getTimerCount()).toBe(0);
+    const count = messages.length;
+    vi.advanceTimersByTime(2000);
+    expect(messages).toHaveLength(count);
+    send({ type: 'reset', config: { ...config, seed: 0 }, job: 9 });
+    expect(state().terrain!.id).not.toBe(first.terrain!.id);
+    expect(state().epoch).toBe(first.epoch + 1);
+  });
+
   it('initializes, pauses, single-steps, and resets with a new epoch', () => {
     const config = smallConfig();
     send({ type: 'init', config });

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ExperimentConfig, ExperimentResult, SimulationSnapshot } from './engine/types';
+import type { GeneratedTerrain } from './engine/Terrain';
 import { DEFAULT_CONFIG } from './experiments/config';
 import type { WorkerCommand, WorkerResponse, WorkerStatus } from './workers/protocol';
 
@@ -7,6 +8,7 @@ const IDLE: WorkerStatus = { paused: true, speed: 1, tps: 0, tickMs: 0, batchRem
 const REQUEST_TIMEOUT = 10_000;
 interface Store {
   snapshot: SimulationSnapshot | null;
+  terrain: GeneratedTerrain | null;
   status: WorkerStatus;
   epoch: number;
   error: string | null;
@@ -18,7 +20,7 @@ interface Session {
   startup?: ReturnType<typeof setTimeout>;
   pending: Map<number, { finish(error: Error | null, result?: ExperimentResult): void }>;
 }
-let state: Store = { snapshot: null, status: IDLE, epoch: 0, error: null, connection: 'stopped' };
+let state: Store = { snapshot: null, terrain: null, status: IDLE, epoch: 0, error: null, connection: 'stopped' };
 let current: Session | null = null, jobId = 0, requestId = 0;
 const listeners = new Set<() => void>();
 const completed = new Set<(r: ExperimentResult) => void>();
@@ -55,7 +57,9 @@ export function startWorker(config: ExperimentConfig = DEFAULT_CONFIG, paused = 
     if (current !== session || data.job !== session.job) return;
     if (data.type === 'state') {
       clearTimeout(session.startup);
-      update({ snapshot: data.snapshot, status: data.status, epoch: session.job, connection: 'ready' });
+      const terrain = data.terrain ?? (state.epoch === session.job ? state.terrain : null);
+      if (data.snapshot.terrainId !== terrain?.id) { fail('Terrain and snapshot identities disagree. Restart this world.'); return; }
+      update({ snapshot: data.snapshot, terrain, status: data.status, epoch: session.job, connection: 'ready' });
     } else if (data.type === 'error') {
       if (data.fatal || state.connection === 'starting') fail(data.message);
       else if (data.requestId !== undefined) session.pending.get(data.requestId)?.finish(new Error(data.message));
@@ -79,6 +83,8 @@ export function send(command: WorkerCommand): boolean {
   if (command.type === 'reset' || command.type === 'batch' || command.type === 'init') {
     rejectPending(session, 'Experiment changed before the export completed.');
     session.job = ++jobId;
+    session.startup = setTimeout(() => dispose(session, 'World generation timed out. Restart the worker.'), REQUEST_TIMEOUT);
+    update({ connection: 'starting', error: null });
   }
   try { session.worker.postMessage({ ...command, job: session.job }); return true; }
   catch { dispose(session, 'Unable to send command to simulation worker.'); return false; }

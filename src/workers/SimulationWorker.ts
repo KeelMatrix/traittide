@@ -9,6 +9,7 @@ let sim: Simulation | null = null, clock: SimulationClock | null = null, epoch =
 let lastTime = performance.now(), lastPublish = 0, perfTime = performance.now(), perfTicks = 0, perfCost = 0, tps = 0, tickMs = 0;
 let batchRemaining = 0, batchTarget = 0, commands: ExternalCommand[] = [], commandIndex = 0;
 let timer: ReturnType<typeof setTimeout> | undefined, job: number | undefined;
+let terrainSent = false;
 const send = (message: WorkerResponse) => scope.postMessage({ ...message, job });
 function schedule(): void {
   if (batchRemaining > 0 || (clock && !clock.paused)) {
@@ -20,7 +21,9 @@ function schedule(): void {
 }
 function publish(): void {
   if (!sim || !clock) return;
-  send({ type: 'state', snapshot: sim.snapshot(), status: { paused: clock.paused, speed: clock.speed, tps, tickMs, batchRemaining, batchTarget }, epoch });
+  send({ type: 'state', snapshot: sim.snapshot(), status: { paused: clock.paused, speed: clock.speed, tps, tickMs, batchRemaining, batchTarget }, epoch,
+    ...(!terrainSent && sim.world.terrain ? { terrain: sim.world.terrain } : {}) });
+  terrainSent = true;
   lastPublish = performance.now();
 }
 function step(): void {
@@ -37,7 +40,7 @@ scope.onmessage = ({ data }) => {
       const nextCommands = data.type === 'batch' ? validateCommands(data.commands ?? [], data.ticks) : [];
       const speed = clock?.speed ?? 1;
       sim = next; clock = new SimulationClock(sim.config.simulation.fixedDeltaTime); clock.setSpeed(speed);
-      epoch++; lastTime = performance.now(); perfTicks = 0; perfCost = 0; perfTime = lastTime; tps = 0; tickMs = 0;
+      epoch++; terrainSent = false; lastTime = performance.now(); perfTicks = 0; perfCost = 0; perfTime = lastTime; tps = 0; tickMs = 0;
       batchRemaining = data.type === 'batch' ? data.ticks : 0; batchTarget = batchRemaining;
       commands = nextCommands; commandIndex = 0;
       clock.setPaused(data.type !== 'init');
