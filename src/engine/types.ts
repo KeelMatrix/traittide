@@ -1,5 +1,6 @@
 import type { GeneticsMetrics, GeneticsState } from '../analytics/Genetics';
 import type { GeneticsResearchSnapshot } from '../analytics/ResearchSnapshot';
+import type { HabitatRecipe, TerrainKind } from './Terrain';
 
 export const SPECIES = ['forager', 'cooperator', 'hunter', 'random'] as const;
 export type Species = typeof SPECIES[number];
@@ -22,6 +23,7 @@ export interface AgentObservation {
   allies: ReadonlyArray<Readonly<AgentView>>; threats: ReadonlyArray<Readonly<AgentView>>;
   prey: ReadonlyArray<Readonly<AgentView>>; obstacles: ReadonlyArray<Readonly<Obstacle>>;
   world: Readonly<{ width: number; height: number }>; reproductionThreshold: number;
+  terrain?: { ground: TerrainKind; probes: ReadonlyArray<Readonly<Vec2> & { available: boolean }> };
 }
 export interface AgentAction {
   steering: Vec2; throttle: number; behavior: Behavior; targetId?: number | null;
@@ -32,7 +34,7 @@ export interface ControllerContext { random: () => number; parameters: Readonly<
 export interface AgentController { readonly id: string; readonly version: string; decide(observation: AgentObservation, context: ControllerContext): AgentAction }
 export interface ExperimentConfig {
   version: 1; name: string; seed: number;
-  world: { width: number; height: number; obstacles: number };
+  world: { width: number; height: number; obstacles: number; habitat?: HabitatRecipe };
   simulation: { fixedDeltaTime: number; decisionInterval: number; sampleInterval: number; historyLimit: number; maxPopulation: number };
   agents: { population: number; hunterRatio: number; cooperativeRatio: number; randomRatio: number; speed: number; perception: number; metabolism: number; reproductionThreshold: number; maxAge: number; predatorEfficiency: number };
   resources: { count: number; capacity: number; regeneration: number };
@@ -53,11 +55,20 @@ export interface Metrics {
   births: number; deaths: number; foodConsumed: number; averageDistance: number;
   behaviors: Record<Behavior, number>; counters: Counters;
 }
+/** Recent observed interactions for display. Counts in Metrics remain authoritative totals. */
+export interface WorldEvent extends Vec2 {
+  tick: number;
+  kind: 'birth' | 'death' | 'feeding' | 'hunting' | 'sharing';
+  agentId: number;
+}
 export interface SimulationSnapshot {
+  terrainId?: string;
+  events?: WorldEvent[];
   tick: number; time: number; config: ExperimentConfig; agents: Agent[]; food: Food[]; obstacles: Obstacle[];
   metrics: Metrics; history: Metrics[]; genetics?: GeneticsMetrics; geneticsResearch?: GeneticsResearchSnapshot;
 }
 export interface ExperimentResult {
+  worldId?: string;
   format: 'traittide-result'; version: 1; engineVersion: string; controllerVersions: Record<string, string>;
   name: string; createdAt: string; config: ExperimentConfig; commands: ExternalCommand[];
   ticks: number; summary: Metrics; series: Metrics[]; stateHash: string; genetics?: GeneticsState;

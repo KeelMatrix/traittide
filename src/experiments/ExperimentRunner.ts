@@ -1,4 +1,5 @@
 import { Simulation, ENGINE_VERSION } from '../engine/Simulation';
+import { generateTerrain } from '../engine/Terrain';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { SPECIES, type Behavior, type Counters, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type Metrics } from '../engine/types';
 import { validateConfig, validateLive } from './config';
@@ -28,6 +29,8 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
   if (value && typeof value === 'object' && 'format' in value && value.format === 'traittide-result') {
     const r = value as ExperimentResult, config = validateConfig(r.config);
     if (r.version !== 1 || r.engineVersion !== ENGINE_VERSION) throw new Error('Result uses a different engine version. Import its configuration separately to start a new experiment.');
+    const worldId = config.world.habitat ? generateTerrain(config).id : undefined;
+    if (r.worldId !== worldId) throw new Error('Generated world identity does not match the recorded recipe.');
     if (!Number.isInteger(r.ticks) || r.ticks < 0 || r.ticks > 1e7) throw new Error('Invalid result tick count.');
     const versionEntries = Object.entries(object(r.controllerVersions, 'Controller versions'));
     if (versionEntries.length > 1000) throw new Error('Too many controller versions in result.');
@@ -55,7 +58,7 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
     const hereditary = config.controllers.forager.id === 'heritable-forager';
     if (!hereditary && r.genetics !== undefined) throw new Error('Genetics data requires the heritable-forager controller.');
     const genetics = hereditary ? validateGeneticsState(r.genetics, config, r.ticks, summary) : undefined;
-    return { config, result: { format: 'traittide-result', version: 1, engineVersion: ENGINE_VERSION, controllerVersions, name: r.name, createdAt: r.createdAt, ticks: r.ticks, stateHash: r.stateHash, config, commands, summary, series, ...(genetics ? { genetics } : {}) } };
+    return { config, result: { format: 'traittide-result', version: 1, engineVersion: ENGINE_VERSION, controllerVersions, name: r.name, createdAt: r.createdAt, ticks: r.ticks, stateHash: r.stateHash, config, commands, summary, series, ...(genetics ? { genetics } : {}), ...(worldId ? { worldId } : {}) } };
   }
   return { config: validateConfig(value) };
 }

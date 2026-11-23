@@ -2,6 +2,7 @@ import type { AgentAction, AgentController, AgentObservation, ControllerContext,
 import { hypot, sin, cos } from '../engine/math';
 import { evolvedForager } from './EvolvedForager';
 import { heritableForager } from './HeritableForager';
+import { groundSteering } from './groundSteering';
 
 const direction = (from: Vec2, to: Vec2): Vec2 => {
   const dx = to.x - from.x, dy = to.y - from.y, length = hypot(dx, dy) || 1;
@@ -28,7 +29,7 @@ function avoidObstacles(o: AgentObservation, action: AgentAction): AgentAction {
       x += away.x * strength - away.y * 0.6; y += away.y * strength + away.x * 0.6;
     }
   }
-  return { ...action, steering: { x, y } };
+  return { ...action, steering: groundSteering(o, { x, y }) };
 }
 function forage(o: AgentObservation, c: ControllerContext, cooperative: boolean): AgentAction {
   const self = o.self;
@@ -56,16 +57,16 @@ function forage(o: AgentObservation, c: ControllerContext, cooperative: boolean)
   return avoidObstacles(o, { ...wander(o, c), remember: null, reproduce });
 }
 export const RandomController: AgentController = {
-  id: 'random', version: '1.0.0',
+  id: 'random', version: '1.1.0',
   decide(o, c) {
     const nearby = o.food.find(f => hypot(f.x - o.self.x, f.y - o.self.y) <= 10 && f.amount > 0);
     return avoidObstacles(o, { ...wander(o, c), eat: nearby?.id, reproduce: o.self.energy >= o.reproductionThreshold });
   },
 };
-export const ForagerController: AgentController = { id: 'forager', version: '1.0.0', decide: (o, c) => forage(o, c, false) };
-export const CooperativeController: AgentController = { id: 'cooperative', version: '1.0.0', decide: (o, c) => forage(o, c, true) };
+export const ForagerController: AgentController = { id: 'forager', version: '1.1.0', decide: (o, c) => forage(o, c, false) };
+export const CooperativeController: AgentController = { id: 'cooperative', version: '1.1.0', decide: (o, c) => forage(o, c, true) };
 export const HunterController: AgentController = {
-  id: 'hunter', version: '1.0.0',
+  id: 'hunter', version: '1.1.0',
   decide(o, c) {
     const reproduce = o.self.energy >= o.reproductionThreshold * 1.1;
     if (o.self.energy > o.self.traits.maxEnergy * 0.85) return { steering: { x: 0, y: 0 }, throttle: 0, behavior: 'resting', reproduce };

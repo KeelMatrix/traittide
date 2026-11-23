@@ -1,6 +1,7 @@
 import type { AgentAction, AgentController, AgentObservation, Vec2 } from '../engine/types';
 import { cos, hypot, sin } from '../engine/math';
 import { DEFAULT_GENOME, genomeToParameters, type EvolvedParameters } from '../evolution/Genome';
+import { groundSteering } from './groundSteering';
 
 const DEFAULT_PARAMETERS = genomeToParameters(DEFAULT_GENOME);
 
@@ -26,7 +27,7 @@ function navigate(observation: AgentObservation, action: AgentAction): AgentActi
       y += away.y * strength + away.x * 0.6;
     }
   }
-  return { ...action, steering: { x, y } };
+  return { ...action, steering: groundSteering(observation, { x, y }) };
 }
 
 /** Shared policy depends only on its supplied observation, randomness, and parameters. */
@@ -74,7 +75,7 @@ export function decideForager(observation: AgentObservation, random: () => numbe
 
 /** One population-wide policy; individual heritable genomes use the same decision rule. */
 export const evolvedForager: AgentController = {
-  id: 'evolved-forager', version: '1.0.0',
+  id: 'evolved-forager', version: '1.1.0',
   decide(observation, context) {
     // Experiment validation checks complete imported parameters once, before execution.
     // Defaults also make direct interface use useful for controller-level experiments.

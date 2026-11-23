@@ -2,6 +2,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseExperiment, runExperiment } from '../src/experiments/ExperimentRunner';
 import { cloneConfig, presetConfig, validateConfig } from '../src/experiments/config';
+import { livingWorldConfig } from '../src/experiments/livingWorld';
+import { BIOMES, type Biome } from '../src/engine/Terrain';
 import type { ExperimentResult } from '../src/engine/types';
 
 const HELP = `TraitTide headless experiments
@@ -9,6 +11,7 @@ const HELP = `TraitTide headless experiments
 Usage: npm run headless -- [options]
   --scenario NAME    balanced, scarcity, predators, or cooperation
                      Aliases: resource-scarcity, predator-explosion
+  --biome NAME       Living Worlds recipe: meadow, drylands, or wetlands
   --seed INTEGER     Seed from 0 to 4294967295 (default: 42)
   --seeds LIST       Comma-separated seeds; produces a result array
   --ticks INTEGER    Fixed simulation ticks, 0–10000000 (default: 10000)
@@ -20,7 +23,7 @@ Usage: npm run headless -- [options]
 An imported result replays its original configuration, ticks, and live
 commands. Unchanged runs must reproduce its stateHash. Explicit overrides
 start a variation; shortening --ticks excludes later recorded commands.
---seed and --seeds are exclusive; --input and --scenario are exclusive.
+--seed and --seeds are exclusive. Choose one of --input, --biome or --scenario.
 Examples:
   npm run headless -- --seed 42 --ticks 10000 --population 500
   npm run headless -- --scenario scarcity --seeds 1,2,3 --output results.json
@@ -28,7 +31,7 @@ Examples:
 `;
 
 const ALIASES: Record<string, string> = { 'resource-scarcity': 'scarcity', 'predator-explosion': 'predators', 'balanced-ecosystem': 'balanced', 'cooperation-experiment': 'cooperation' };
-const FLAGS = new Set(['scenario', 'seed', 'seeds', 'ticks', 'population', 'input', 'output']);
+const FLAGS = new Set(['scenario', 'biome', 'seed', 'seeds', 'ticks', 'population', 'input', 'output']);
 
 function parseArgs(args: string[]): Map<string, string> {
   const parsed = new Map<string, string>();
@@ -62,11 +65,14 @@ async function main(): Promise<void> {
   if (args.has('help')) { process.stdout.write(HELP); return; }
   if (args.has('seed') && args.has('seeds')) throw new Error('Use --seed or --seeds, not both.');
   if (args.has('input') && args.has('scenario')) throw new Error('Use --input or --scenario, not both.');
+  if (args.has('biome') && (args.has('input') || args.has('scenario'))) throw new Error('--biome requires a new world. Use it separately from --input and --scenario.');
+  const biome = args.get('biome') as Biome | undefined;
+  if (biome !== undefined && !BIOMES.includes(biome)) throw new Error('Choose meadow, drylands, or wetlands for --biome.');
   if (args.has('input') && args.has('output') && resolve(args.get('input')!) === resolve(args.get('output')!)) throw new Error('Input and output paths must differ.');
 
   const scenario = args.get('scenario') ?? 'balanced';
   const imported = args.has('input') ? parseExperiment((await readFile(args.get('input')!, 'utf8')).replace(/^\uFEFF/, '')) : undefined;
-  const base = imported?.config ?? presetConfig(ALIASES[scenario] ?? scenario);
+  const base = imported?.config ?? (biome ? livingWorldConfig(biome, 42) : presetConfig(ALIASES[scenario] ?? scenario));
   const ticks = args.has('ticks') ? integer(args.get('ticks')!, 'ticks', 10_000_000) : imported?.result?.ticks ?? 10_000;
   const batch = args.has('seeds');
   const seedValues = batch ? args.get('seeds')!.split(',') : [args.get('seed') ?? String(base.seed)];
@@ -77,7 +83,7 @@ async function main(): Promise<void> {
   const results: ExperimentResult[] = [];
 
   for (const seed of seeds) {
-    const config = cloneConfig(base);
+    const config = biome ? livingWorldConfig(biome, seed) : cloneConfig(base);
     config.seed = seed;
     if (population !== undefined) {
       config.agents.population = population;

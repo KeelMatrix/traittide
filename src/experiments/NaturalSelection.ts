@@ -56,6 +56,7 @@ export function prepareNaturalCondition(condition: NaturalConfiguration, referen
     const simulation = new Simulation(condition.config), genetics = simulation.geneticsState()!;
     // Compare actual state, not only hashes, before running the experimental pair.
     const environment = { food: simulation.world.food, obstacles: simulation.world.obstacles, random: simulation.random.state,
+      ...(simulation.world.terrain ? { terrain: simulation.world.terrain } : {}),
       agents: simulation.agents.map(agent => ({ ...agent, traits: { ...agent.traits, genome: undefined } })) };
     const initial = { environment: JSON.stringify(environment), founders: JSON.stringify(genetics.founders) };
     if (reference && (initial.environment !== reference.environment ||

@@ -1,6 +1,7 @@
 import { SPECIES, type ExperimentConfig, type LiveParameters } from '../engine/types';
 import { validateEvolvedParameters } from '../evolution/Genome';
 import { validateGeneticsParameters } from '../evolution/HereditaryGenetics';
+import { BIOMES, validateHabitat, type Biome } from '../engine/Terrain';
 
 export const DEFAULT_CONFIG: ExperimentConfig = {
   version: 1, name: 'Balanced ecosystem', seed: 42,
@@ -50,6 +51,13 @@ export function validateConfig(input: unknown): ExperimentConfig {
     resources: { count: number(r.count, 'resources.count', 0, 5000, true), capacity: number(r.capacity, 'resources.capacity', 1, 200), regeneration: number(r.regeneration, 'resources.regeneration', 0, 10) },
     controllers: {} as ExperimentConfig['controllers'],
   };
+  if (w.habitat !== undefined) {
+    const habitat = record(w.habitat, 'world.habitat');
+    if (Object.keys(habitat).some(k => k !== 'biome' && k !== 'version')) throw new Error('Unknown habitat generator setting.');
+    if (habitat.version !== 1 || !BIOMES.includes(habitat.biome as Biome)) throw new Error('Unsupported habitat generator version or biome.');
+    result.world.habitat = { version: 1, biome: habitat.biome as Biome };
+    validateHabitat(result);
+  }
   if (result.agents.population > result.simulation.maxPopulation) throw new Error('Initial population exceeds population cap.');
   if (result.agents.hunterRatio + result.agents.cooperativeRatio + result.agents.randomRatio > 1 + 1e-10) throw new Error('Species ratios must add up to 100% or less.');
   for (const species of SPECIES) {
