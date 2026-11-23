@@ -64,6 +64,9 @@ test('starts the previewed habitat, follows a creature and replays the downloade
   await expect(button(page, 'Stop following')).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Playback speed').selectOption('2');
   await expect(page.getByLabel('Playback speed')).toHaveValue('2');
+  await expect(page.locator('.performance')).toContainText('165%');
+  await page.setViewportSize({ width: 1380, height: 970 });
+  await expect(page.locator('.performance')).toContainText('165%');
   await page.screenshot({ path: info.outputPath('wetlands-live.png'), fullPage: true });
   await button(page, 'Lab').click();
   await expect(page.getByRole('heading', { name: 'Lineage observatory' })).toBeVisible();

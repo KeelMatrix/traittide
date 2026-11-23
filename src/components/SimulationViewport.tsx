@@ -16,7 +16,13 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
     const canvas = canvasRef.current!, host = hostRef.current!, renderer = new CanvasRenderer(canvas); rendererRef.current = renderer;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0, frames = 0, start = performance.now(), epoch = -1, lastSnapshotTick = -1;
-    const observer = new ResizeObserver(() => { renderer.resize(host.clientWidth, host.clientHeight); const snapshot = getStore().snapshot; if (snapshot) renderer.fit(snapshot); setZoom(Math.round(renderer.camera.zoom * 100)); invalidate(); });
+    const observer = new ResizeObserver(() => {
+      renderer.resize(host.clientWidth, host.clientHeight);
+      const snapshot = getStore().snapshot;
+      if (snapshot && !latest.current.follow) renderer.fit(snapshot);
+      setZoom(Math.round(renderer.camera.zoom * 100));
+      invalidate();
+    });
     observer.observe(host);
     const render = (now: number) => {
       frame = 0;
