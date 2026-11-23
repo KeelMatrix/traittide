@@ -1,5 +1,7 @@
 # Local alpha verification
 
+See the [Living Worlds verification record](LIVING_WORLDS_VALIDATION.md) for the November 23 engine, browser, replay and container checks. The results below describe earlier revisions.
+
 Validated November 18, 2026 on Windows 10 Pro for Workstations build 19045, Node 26.7.0 and npm 11.4.1. Docker Desktop 4.86.0 ran Linux x64 with Node 24.21.0 and npm 11.19.0. Browser tests used Chromium 159 with one Playwright worker. Vitest ran with at most two workers.
 
 | Environment | Checks executed | Result |
