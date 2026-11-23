@@ -104,7 +104,7 @@ The optimization report itself is not a simulation configuration. Import the sep
 
 Pin the implementation, configuration, and Node runtime to reproduce the full optimization. Simulation geometry continues using deterministic arithmetic helpers. Gaussian mutation uses the Marsaglia polar transform and native `Math.log`; different JS runtime versions may introduce tiny differences in mutation, so cross-runtime optimizer identity is not claimed. Numerical reports are deterministic in the tested runtime; creation timestamps are excluded from equality checks.
 
-Original physical rules and controller versions stay unchanged. The optimization measurements below used engine `1.0.0`; Hereditary ecology adds an independent hereditary mode under engine `1.1.0` while preserving the offline optimizer's numerical behavior. Evolved controller version is `1.0.0`, optimizer version is `1.0.0`, and optimization/genome formats are version 1. Result imports require the current engine version and validate configured controller versions; older experiment configurations can still start new runs. Unrelated newly registered controllers do not invalidate an unchanged current-engine experiment.
+The offline optimizer uses version 1.0.0 of the optimizer and version 1 of the optimization report and genome formats. Engine 1.2.0 and the version 1.1.0 built-in controllers support local terrain steering in generated habitats. Classic scenarios continue to use their original geometry. Result imports require the current engine and the configured controllers' recorded versions. The measurements below came from the earlier engine 1.0.0 benchmark.
 
 Limits are 1–100 generations, 2–100 candidates, 30–18,000 ticks per simulation, 2–16 seeds per split, 1–500 initial agents, and a simulation population cap of at most 2,000. Elite count must be less than candidate count; tournament size cannot exceed it. A work budget rejects a run before simulation if:
 
@@ -117,7 +117,7 @@ ticks × (generations × candidates × trainingSeeds
 
 This offline optimizer does not perform in-world genetic mutation. The separate [hereditary ecology mode](NATURAL_SELECTION.md) now provides that capability. Neuroevolution, neural networks, RL, checkpoints, additional evolved species, distributed execution, statistical significance testing, and a training UI remain outside scope.
 
-## Executed validation
+## Historical validation on engine 1.0.0
 
 Executed November 17, 2026, on Windows 10, Node 26.7.0. The longer command above completed **five generations, ten candidates, 108 simulation evaluations, and 388,800 total ticks**. Each simulation began with 240 agents, including 132 individual foragers; its horizon was 3,600 ticks (120 simulated seconds). No validation seed participated in optimization.
 

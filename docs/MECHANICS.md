@@ -1,6 +1,6 @@
 # TraitTide mechanics and metric definitions
 
-Engine version: **1.1.0**. All values use abstract world, energy, and simulated-time units. This is an exploratory artificial ecosystem, not a calibrated biological model.
+Engine **1.2.0** uses abstract world, energy and simulated-time units. Interpret the results as observations about this artificial ecosystem.
 
 ## Time and processing order
 
@@ -20,9 +20,9 @@ ID ordering is an explicit model choice and can introduce tie-breaking bias. Con
 
 ## World and perception
 
-Positions are continuous inside bounded rectangular terrain. Agent centers remain at least four units from world edges and circular obstacles. Swept segment-circle collisions prevent crossing a small obstacle during a large timestep. Agents do not collide with each other.
+Positions are continuous. Agent centers keep four units of clearance from the world boundary and rocks. The engine checks the full movement segment for crossings. In generated habitats, it also sweeps a square clearance hull against deep-water cells. Rough terrain scales movement to 70% and shallow terrain to 55%, sampled at the start of the move. Creatures can occupy the same spot. [Biome rules and generation](LIVING_WORLDS.md)
 
-Spatial hash cells are 80 units. Queries filter by exact center distance. The nearest 24 usable food sources, nearest 24 allies, nearest 24 threats/prey, and up to 16 nearby obstacle centers are exposed. Agent ties break by ID. Food is perceivable when its amount is at least one energy unit. There is no line-of-sight occlusion. Cooperative food memories can refer to locations beyond the recipient's direct perception range because they came from a nearby ally.
+Spatial hash cells are 80 units. Queries filter by exact center distance. The nearest 24 usable food sources, nearest 24 allies, nearest 24 threats/prey, and up to 16 nearby obstacle centers are exposed. Agent ties break by ID. Food is perceivable when its amount is at least one energy unit. Generated habitats expose the current ground and eight local passability probes reaching up to the lesser of 24 units and the agent's perception range. Obstacles do not occlude sight. Cooperative food memories can refer to locations beyond the recipient's direct perception range because they came from a nearby ally.
 
 Actions contain steering, throttle, a behavior label, optional target/eat/attack/share IDs, reproduction, and bounded working-memory fields. Steering/throttle are finite and constrained, target IDs are validated, accepted memory is copied, and engine distance/energy/cooldown/species rules determine whether an interaction succeeds. Policies never receive mutable world references. Custom controllers are trusted code, not a security sandbox.
 
@@ -86,6 +86,6 @@ Mulberry32 supplies every engine/policy random value. Heritable mode adds an ind
 
 An environment command with tick `T` applies after exactly `T` completed ticks and before the next tick. Multiple commands at the same tick retain recorded order. Commands at the final tick are applied before final summary/fingerprint capture. Pause, speed, pan, zoom, selection, and rendering frequency do not alter physical rules, so they do not need entries in the command log.
 
-For equivalent state, preserve starting configuration (including seed), engine/controller implementations and versions, fixed tick count, and external command sequence. Creation timestamps are metadata and excluded from determinism. The fingerprint includes PRNG state, next ID, active configuration, agents, food, counters, and cached actions. Heritable mode also fingerprints genetics RNG state, lineage counters, and genetics measurements; other modes retain their previous fingerprint shape and numerical behavior. It is FNV-1a, not a cryptographic integrity check. Obstacles derive from the initial seed and configuration. Full per-tick state recording and instant checkpoint restore are not implemented. Result imports require the current engine version; older configuration files remain valid when their controller parameters pass current validation.
+For equivalent state, preserve starting configuration (including seed), engine/controller implementations and versions, fixed tick count, and external command sequence. Creation timestamps are metadata and excluded from determinism. The fingerprint includes PRNG state, next ID, active configuration, agents, food, counters and cached actions. Heritable runs include genetics RNG state, lineage counters and genetics measurements. Generated runs also include the actual terrain and placed rocks. The FNV-1a fingerprint helps detect divergence. Verifying a study's recorded measurements requires recomputing and comparing the scientific payload. Result imports check the engine version and versions of the configured controllers. Classic recipes use configuration version 1. A generated world uses configuration version 2 with the version 1 habitat generator. Run reports record evidence for replay from tick zero. [Generated recipes and limits](LIVING_WORLDS.md)
 
 Changes to policy/physics/math require versioning and fresh baseline validation. Floating point and custom controllers still warrant testing on a new JS runtime. The supplied validation includes same-runtime deterministic tests and an explicit browser-to-headless reproduction check.

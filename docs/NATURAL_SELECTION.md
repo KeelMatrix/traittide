@@ -4,7 +4,7 @@ TraitTide's `heritable-forager` expresses an individual behavioral genome. Food 
 
 The offline `evolve` optimizer remains a separate workflow. Its `evolved-forager` still uses one configuration-wide parameter set, fixed throughout a simulation. Both controllers call the same decision function; the heritable controller obtains its parameters from the observed individual's genome instead. Observations remain detached, local, and subject to existing perception limits. Genome parameters do not bypass action validation or ecological rules.
 
-For comparisons across several matched seeds, use the [paired study workbench](STUDIES.md).
+For comparisons across several matched seeds, use the paired study workbench in Lab. Generated habitats check the complete terrain grid alongside the actual food, rocks, ecological RNG state, physical founders and founder genomes for every mutation-enabled/disabled pair. [Paired study workbench](STUDIES.md)
 
 ## Run an experiment
 
@@ -29,9 +29,10 @@ npm.cmd run natural-selection -- --help
 | Flag | Default | Accepted values / meaning |
 | --- | --- | --- |
 | `--scenario` | `balanced` | `balanced`, `scarcity`, `predators`, `cooperation` |
+| `--biome` | Unset | Use a generated meadow, drylands or wetlands recipe in place of a classic scenario |
 | `--seed` | `42` | Integer 0–4,294,967,295; initializes ecology and derives the separate genetics seed |
 | `--ticks` | `18000` | Integer 1–180,000 per condition |
-| `--population` | `240` | Integer 1–500 initial agents across all species |
+| `--population` | 240 in classic scenarios, 54 in beginner biomes | Integer 1–500 initial agents across all species |
 | `--founder-spread` | `0.2` | Number 0–0.5 in normalized gene units |
 | `--mutation-rate` | `0.1` | Per-gene probability 0–1 |
 | `--mutation-magnitude` | `0.08` | Maximum absolute proposed perturbation 0–0.5 |
@@ -137,7 +138,7 @@ The JSON report has `format: "traittide-natural-selection"`, `version: 1`. It in
 
 The genetics state is version 1 and includes all three hereditary parameters; initial, post-founder, and final RNG states; initial/final gene distributions; bounded history; founder genomes; lineage summaries; and living agent ancestry/genomes. The CSV provides condition, seed, time/tick, heritable population, diversity, lineage counts, generation metrics, births/deaths, changed offspring, all eight means, and all eight variances.
 
-Engine version is **1.1.0**. Configuration and `traittide-result` formats remain **version 1**; hereditary results add validated genetics state version 1. `heritable-forager` and hereditary operator versions are **1.0.0**. The shared policy extraction preserves `evolved-forager` behavior and its controller version **1.0.0**. Results from a different engine version are intentionally rejected for replay; extract/import their configuration to start a new run. There is no legacy result-conversion layer.
+Engine **1.2.0** and the built-in controllers **1.1.0** include local terrain steering. The hereditary operators and genetics state remain version 1.0.0 and version 1 respectively. Classic recipes use configuration version 1. Generated habitats require configuration version 2 and habitat generator version 1. The version 1 experiment result includes `worldId` for a generated run. Replay rejects incompatible engines and configured controllers. A compatible recipe can start a new run. [Generated habitats and evidence](LIVING_WORLDS.md)
 
 The aggregate natural-selection report is a research report, not a browser configuration. Export the separate complete configuration with `--config` and use it as follows:
 
@@ -191,7 +192,7 @@ The system permits demographic changes, genetic drift, bottlenecks, loss of foun
 
 Selection operates within the specified ecology and fixed policy family. Founder physical traits such as speed also vary under existing initialization rules and are inherited without new mutation, so behavioral genome effects are not the only source of lineage differences. Clamped mutation is bounded but can bias gene distributions near parameter limits. There is no mating, sexual recombination, evolving predators/cooperators, speciation, neural genome, adaptive mutation rate, full historical ancestry graph, or inferred causal fitness landscape in this release.
 
-## Executed demonstrations
+## Historical demonstrations on engine 1.1.0
 
 Measured November 17, 2026, with seed 42, 240 initial agents, 18,000 ticks per condition (600 simulated seconds), founder spread 0.2, mutation rate 0.1, and magnitude 0.08. Each scenario ran all three conditions, totaling 54,000 ticks. The exact commands for these artifact locations are:
 
