@@ -50,9 +50,9 @@ const HabitatKey = memo(function HabitatKey({ terrain, hasRocks }: { terrain: Ge
   return <div className="lw-key" aria-label="Habitat key">
     <span><Sprout size={14}/> Food</span>{hasRocks && <span><Mountain size={14}/> Rock</span>}
     {ground.has('fertile') && <span><i className="lw-soil fertile"/> Fertile ground</span>}
-    {ground.has('rough') && <span><i className="lw-soil rough"/> Rough ground · slow</span>}
-    {ground.has('water') && <span><Waves size={15}/> Deep water · blocked</span>}
-    {ground.has('shallow') && <span><Droplets size={14}/> Shallows · slow</span>}
+    {ground.has('rough') && <span><i className="lw-soil rough"/> Rough ground &middot; slow</span>}
+    {ground.has('water') && <span><Waves size={15}/> Deep water &middot; blocked</span>}
+    {ground.has('shallow') && <span><Droplets size={14}/> Shallows &middot; slow</span>}
   </div>;
 });
 function FieldGuide({ heritable = true }: { heritable?: boolean }) {
@@ -139,8 +139,8 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn }: Select
   </main>;
 }
 
-function SelectedCreature({ agent, selectedId, follow, onFollow, onInspect, population }:
-  { agent?: Agent; selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; population: number }) {
+function SelectedCreature({ agent, selectedId, follow, onFollow, onInspect, onNext, population }:
+  { agent?: Agent; selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; onNext(): void; population: number }) {
   const entry = agent && inhabitants[agent.species];
   const focusAfterInspect = useRef(false);
   const followButton = useRef<HTMLButtonElement>(null);
@@ -160,6 +160,7 @@ function SelectedCreature({ agent, selectedId, follow, onFollow, onInspect, popu
       {agent.parentId !== null && <div><dt>Parent</dt><dd>#{agent.parentId}</dd></div>}</dl>
       <p>{agent.controller === 'heritable-forager' ? 'This forager inherits eight behavioral parameters. Offspring can inherit changes.' : agent.controller === 'evolved-forager' ? 'This forager uses a shared set of fixed behavioral parameters, which can be optimized offline in Lab.' : 'This creature follows a fixed rule-based policy.'}</p>
       <button ref={followButton} className="lw-secondary" aria-pressed={follow} onClick={onFollow}><LocateFixed size={15}/>{follow ? 'Stop following' : 'Follow creature'}</button>
+      {population > 1 && <button className="lw-link lw-next" onClick={onNext}>Next creature <ArrowRight size={13}/></button>}
     </> : <><p>{selectedId !== null ? 'The selected creature has died.' : population === 0 ? 'No living creatures remain in this world.' : 'Select a creature on the map to see its current behavior, energy and family.'}</p>
       <button className="lw-secondary" disabled={!population} onClick={() => { focusAfterInspect.current = true; onInspect(); }}><LocateFixed size={15}/> Inspect a creature</button></>}
   </section>;
@@ -197,6 +198,11 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
     </section>
     <aside className="lw-observations">
       <SelectedCreature agent={selected} selectedId={selectedId} population={metrics.population} follow={follow} onFollow={() => onFollow(!follow)}
+        onNext={() => {
+          const index = snapshot.agents.findIndex(agent => agent.id === selectedId);
+          const next = snapshot.agents[(index + 1) % snapshot.agents.length];
+          if (next) onSelect(next.id);
+        }}
         onInspect={() => onSelect(snapshot.agents.find(agent => agent.species === 'forager')?.id ?? snapshot.agents[0]?.id ?? null)}/>
       {latestEvent && <p className="lw-event">At tick {latestEvent.tick}, creature #{latestEvent.agentId} {eventNames[latestEvent.kind]}.</p>}
       <section className="lw-census"><h2>World census</h2><dl className="lw-vitals">

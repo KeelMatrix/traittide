@@ -30,8 +30,9 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
       }
       frames++;
       if (now - start > 1000) { setFps(Math.round(frames * 1000 / (now - start))); setZoom(Math.round(renderer.camera.zoom * 100)); frames = 0; start = now; }
-      if (!motion.matches && snapshot && (!current.status.paused || current.status.batchRemaining > 0)) invalidate();
-      else { setFps(0); frames = 0; start = now; }
+      if (snapshot && (!current.status.paused || current.status.batchRemaining > 0)) {
+        if (!motion.matches) invalidate();
+      } else { setFps(0); frames = 0; start = now; }
     };
     function invalidate() { if (!frame) frame = requestAnimationFrame(render); }
     redraw.current = invalidate;
