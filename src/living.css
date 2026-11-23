@@ -92,6 +92,8 @@
 .lw-live .lw-intro h1 {margin:5px 0}
 .lw-live-map .viewport {aspect-ratio:5/3;width:100%;height:auto;min-height:230px}
 .lw-live-map .view-tools,.lw-live-map .zoom-tools,.lw-live-map .world-label,.lw-live-map .canvas-hint,.lw-live-map .performance {color:#edf3e3}
+.lw-live-map .world-label,.lw-live-map .performance {background:#243a30ed;border-radius:4px;padding:4px 7px}
+.lw-live-map .performance small {color:#d9e6d7}
 .lw-live-map .lw-key {margin:0;padding:11px 16px;border-top:1px solid var(--edge)}
 .lw-transport {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 15px}
 .lw-play {min-height:32px;padding:7px 11px;font-size:12px}

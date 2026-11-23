@@ -17,6 +17,7 @@ async function openStudy(page: Page) {
 }
 async function ready(page: Page) {
   await page.goto('./');
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
   await expect(page.getByText('Worker connected', { exact: false }).last()).toBeVisible();
 }
 test('production module worker, idle frames, draft/apply, lineage actions and headless replay', async ({ page }, info) => {
@@ -118,6 +119,7 @@ test('startup failure can be recovered and narrow notebook keeps keyboard focus'
   const worker = /\/assets\/SimulationWorker-[^/]+\.js$/;
   await page.route(worker, route => route.abort());
   await page.goto('./');
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'worker stopped' })).toBeVisible();
   await page.unroute(worker);
   await page.getByRole('button', { name: 'Restart simulation worker', exact: true }).click();
@@ -209,6 +211,7 @@ test('mutation example shows inheritance and verifies saved measurements without
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.getByRole('button', { name: 'Lab', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Agent inspector' })).toBeVisible();
   await openStudy(page);
   await page.getByRole('button', { name: 'Use mutation example' }).click();

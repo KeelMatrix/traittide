@@ -55,3 +55,24 @@ assert.equal(mismatch.outcome, 'mismatch');
 assert.equal(mismatch.differences[0].field, 'runs[0].result.summary.averageEnergy');
 writeFileSync(join(directory, 'mismatch.json'), JSON.stringify(mismatch, null, 2) + '\n');
 console.log(`Mutation-active evidence matched. Heritable births ${genes.heritableBirths}, changed offspring ${genes.mutatedOffspring}, maximum generation ${genes.maxGeneration}. Edited measurement detected.`);
+
+const headless = ['--import', 'tsx', 'scripts/headless.ts'];
+for (const biome of ['meadow', 'drylands', 'wetlands']) {
+  const file = join(directory, biome + '.json');
+  run([...headless, '--biome', biome, '--seed', '0', '--ticks', '60', '--output', file]);
+  const original = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(original.config.world.habitat.biome, biome);
+  assert.match(original.worldId, /^hab1-[0-9a-f]{8}$/);
+  const replayed = JSON.parse(run([...headless, '--input', file], true));
+  assert.deepEqual({ ...replayed, createdAt: original.createdAt }, original);
+  console.log(`${biome} seed zero: ${original.worldId}, tick 60 state ${original.stateHash}. Full evidence replay matched.`);
+}
+const habitatStudy = join(directory, 'wetlands-study.json');
+run([...selection, '--biome', 'wetlands', '--seeds', '0,1', '--ticks', '90', '--output', habitatStudy]);
+const pairs = JSON.parse(readFileSync(habitatStudy, 'utf8')).runs;
+assert.equal(pairs.length, 4);
+assert.equal(pairs[0].result.worldId, pairs[1].result.worldId);
+assert.equal(pairs[2].result.worldId, pairs[3].result.worldId);
+assert.notEqual(pairs[0].result.worldId, pairs[2].result.worldId);
+assert.equal(JSON.parse(run([...selection, '--verify', habitatStudy], true)).outcome, 'matched');
+console.log('Verified both matched wetland seed pairs.');

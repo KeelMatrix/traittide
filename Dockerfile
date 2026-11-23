@@ -11,6 +11,15 @@ COPY . .
 ENV TRAITTIDE_BASE=$APP_BASE
 CMD ["sh", "-ec", "npm run verify -- --base \"$TRAITTIDE_BASE\""]
 
+FROM dependencies AS browser-dependencies
+RUN npx playwright install --with-deps --only-shell chromium
+
+FROM browser-dependencies AS browser-verification
+ARG TRAITTIDE_RUN=local
+LABEL org.traittide.run=$TRAITTIDE_RUN
+COPY . .
+CMD ["npm", "run", "test:browser"]
+
 FROM dependencies AS build
 ARG APP_BASE=/
 COPY index.html tsconfig.json vite.config.ts ./
