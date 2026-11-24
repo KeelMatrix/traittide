@@ -47,7 +47,7 @@ function participant(a: Agent): Participant {
   return { agentId: a.id, species: a.species, parentId: a.parentId, lineageId: a.lineageId ?? null,
     generation: a.generation, x: a.x, y: a.y };
 }
-function belongs(f: StoryFact, kind: StoryTrack['kind'], id: number) {
+export function belongs(f: StoryFact, kind: StoryTrack['kind'], id: number) {
   if (kind === 'family') return 'lineageId' in f && f.lineageId === id;
   return 'agentId' in f && (f.agentId === id || (f.kind === 'birth' && f.parentId === id));
 }
@@ -81,18 +81,20 @@ export function narrateFact(fact: StoryFact): string {
   }
 }
 
-function regionalCounts(agents: readonly Agent[], width: number, height: number) {
+export function regionalCounts(agents: readonly Agent[], width: number, height: number) {
   const counts = [0, 0, 0, 0];
   for (const a of agents) counts[STORY_REGIONS.indexOf(regionAt(a, width, height))]++;
   return counts;
 }
-function familySizes(agents: readonly Agent[]): Map<number, number> {
+export function familySizes(agents: readonly Agent[]): Map<number, number> {
   const sizes = new Map<number, number>();
   for (const a of agents) if (a.lineageId !== undefined) sizes.set(a.lineageId, (sizes.get(a.lineageId) ?? 0) + 1);
   return sizes;
 }
 export function qualifiesRedistribution(before: number, totalBefore: number, after: number, totalAfter: number) {
-  return totalBefore > 0 && totalAfter > 0 && after >= before + 3 && after / totalAfter - before / totalBefore >= .15;
+  // Compare the two population shares exactly, including gains of precisely 15 points.
+  return totalBefore > 0 && totalAfter > 0 && after >= before + 3 &&
+    100 * (after * totalBefore - before * totalAfter) >= 15 * totalBefore * totalAfter;
 }
 export function isLifeMilestone(n: number): boolean {
   return n === 1 || n === 100 || (n > 0 && n % 1000 === 0);

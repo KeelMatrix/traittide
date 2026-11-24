@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Chronicle, MAX_CREATURE_TRACKS, TRACK_FACT_LIMIT, WORLD_FACT_LIMIT, narrateFact, storyForCreature, storyForFamily } from '../analytics/Chronicle';
+import { Chronicle, MAX_CREATURE_TRACKS, TRACK_FACT_LIMIT, WORLD_FACT_LIMIT, narrateFact, qualifiesRedistribution, storyForCreature, storyForFamily } from '../analytics/Chronicle';
 import { environmentAtTick } from '../engine/Environment';
 import { Simulation } from '../engine/Simulation';
 import { parseExperiment } from '../experiments/ExperimentRunner';
@@ -77,6 +77,8 @@ describe('engine-owned creature stories', () => {
     expect(parseExperiment(JSON.stringify(res)).result).toEqual(res);
   });
   it('qualified regional redistribution uses two complete censuses with meaningful growth in count and share', () => {
+    expect(qualifiesRedistribution(4,20,7,20)).toBe(true);
+    expect(qualifiesRedistribution(4,20,7,21)).toBe(false);
     const config = habitat(), sim = new Simulation(config);
     const book = new Chronicle(240, 240);
     const members = sim.agents.map(a => ({ ...a, x: 10, y: 10 }));
@@ -166,5 +168,24 @@ describe('engine-owned creature stories', () => {
       const cp = sim.checkpoint(); corrupt(cp.chronicle!);
       expect(() => Simulation.restore(cp)).toThrow(/chronicle/i);
     }
+  });
+  it('checks observed censuses before same-tick edits and refuses missing subscribed facts', () => {
+    const sim = new Simulation(habitat()); sim.trackStories([1], [1]); sim.step(120);
+    const t = sim.world.terrain!;
+    const cell = t.cells.findIndex((_kind,i) => sim.world.clear({ x:(i % t.cols + .5)*t.width/t.cols, y:(Math.floor(i / t.cols) + .5)*t.height/t.rows }));
+    sim.applyHabitat({ tool: 'introduce', cells: [cell], species: 'forager' });
+    const good = sim.checkpoint();
+    expect(Simulation.restore(good).checkpoint()).toEqual(good);
+    const changedPosition = structuredClone(good);
+    const counts = changedPosition.chronicle!.census.counts, from = counts.findIndex(n => n > 0);
+    counts[from]--; counts[(from + 1) % counts.length]++;
+    expect(() => Simulation.restore(changedPosition)).toThrow(/observed positions/);
+    const changedFamily = structuredClone(good);
+    changedFamily.chronicle!.scarcity!.families[0][1]++;
+    expect(() => Simulation.restore(changedFamily)).toThrow(/observed members/);
+    const omitted = structuredClone(good);
+    const track = omitted.chronicle!.tracks.find(t => t.facts.some(f => f.tick > 0))!;
+    track.facts.pop();
+    expect(() => Simulation.restore(omitted)).toThrow(/subscribed fact/);
   });
 });

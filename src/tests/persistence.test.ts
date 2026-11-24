@@ -94,7 +94,8 @@ describe('configuration and result persistence', () => {
     ['invalid state hash', result => { result.stateHash = 'not-a-fingerprint'; }],
     ['numeric state hash', result => { Object.assign(result, { stateHash: 12345678 }); }],
     ['unsupported engine version', result => { result.engineVersion = '999.0.0'; }],
-    ['unsupported format version', result => { Object.assign(result, { version: 2 }); }],
+    ['obsolete format version', result => { Object.assign(result, { version: 1 }); }],
+    ['unsupported future format version', result => { Object.assign(result, { version: 3 }); }],
     ['incompatible controller version', result => { result.controllerVersions.forager = '999'; }],
     ['missing controller versions', result => { Reflect.deleteProperty(result, 'controllerVersions'); }],
     ['string controller versions', result => { Object.assign(result, { controllerVersions: '1.0.0' }); }],
@@ -203,8 +204,8 @@ describe('CSV consistency', () => {
     const lines = toCSV(baseline).split('\r\n').map(line => line.split(','));
     const headers = lines[0];
     const index = (key: string) => headers.indexOf(key);
-    expect(headers).toHaveLength(21);
-    expect(headers.at(-1)).toBe('introductions');
+    expect(headers).toHaveLength(29);
+    expect(headers.slice(20)).toEqual(['introductions', 'seed', 'engine_version', 'environment_mode', 'seasonal_phase', 'dry_stage', 'dry_region', 'dry_spells_started', 'dry_regions_since_previous_row']);
     expect(lines.slice(1).map(row => Number(row[index('tick')]))).toEqual([0, 5, 10, 12]);
     for (const row of lines) expect(row).toHaveLength(headers.length);
     const last = lines.at(-1)!;

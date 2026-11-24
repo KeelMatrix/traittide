@@ -152,7 +152,7 @@ export default function App() {
     const handler = (event: KeyboardEvent) => {
       if (getStore().status.editing || event.defaultPrevented) return;
       if (event.key === 'Escape') { changeView({ selectedId: null, selectedFamilyId: null, follow: false }); setShowExperiments(false); setShowHelp(false); return; }
-      if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.target.tagName === 'BUTTON' && event.code === 'Space'))) return;
+      if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.code === 'Space' && event.target.closest('button, summary, a[href]')))) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (showExperiments || showHelp || (workspace === 'worlds' && showSelection)) return;
       if (event.code === 'Space') { event.preventDefault(); const s = getStore().status; send({ type: 'pause', paused: s.batchRemaining > 0 ? true : !s.paused }); }

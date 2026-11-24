@@ -2,7 +2,7 @@ import { environmentAtTick, environmentTransition } from '../engine/Environment'
 import { SPECIES, type Agent, type Counters, type ExperimentConfig, type ExternalCommand } from '../engine/types';
 import type { GeneticsState } from './Genetics';
 import { CENSUS_INTERVAL, MAX_CREATURE_TRACKS, MAX_FAMILY_TRACKS, STORY_KINDS, STORY_REGIONS, TRACK_FACT_LIMIT, WORLD_FACT_LIMIT,
-  isLifeMilestone, qualifiesRedistribution, type ChronicleState, type StoryFact } from './Chronicle';
+  belongs, familySizes, isLifeMilestone, qualifiesRedistribution, regionalCounts, type ChronicleState, type StoryFact } from './Chronicle';
 
 interface Context {
   tick: number; config: ExperimentConfig; commands: ExternalCommand[]; counters: Counters; genetics?: GeneticsState | null;
@@ -34,6 +34,8 @@ export function validateChronicle(input: unknown, ctx: Context, agents?: readonl
   const state = input as ChronicleState;
   const seen = new Map<number, StoryFact>();
   const deaths = new Set<number>();
+  const origins = new Set<number>();
+  const identities = new Map<number, Extract<StoryFact, { agentId: number }>>();
   let retainedMutations = 0;
   const causes = { starvation: 0, predation: 0, 'old age': 0 };
   fields(input, agents ? 'nextId counts recent tracks living census scarcity' : 'nextId counts recent');
@@ -77,10 +79,15 @@ export function validateChronicle(input: unknown, ctx: Context, agents?: readonl
       else check(f.species !== 'forager' || !ctx.genetics, 'missing hereditary family');
       const a = available?.get(f.agentId);
       if (a) check(f.species === a.species && f.lineageId === (a.lineageId ?? null) && f.generation === a.generation && f.parentId === a.parentId, 'identity differs from living subject');
+      const known = identities.get(f.agentId);
+      if (known) check(f.species === known.species && f.lineageId === known.lineageId && f.generation === known.generation && f.parentId === known.parentId, 'conflicting identity for a creature');
+      else identities.set(f.agentId, f);
     }
     switch (f.kind) {
       case 'founder': case 'introduced': case 'birth':
         fields(f, f.kind === 'birth' ? who + ' changedGenes' : who);
+        check(!origins.has(f.agentId), 'multiple origins for one creature');
+        origins.add(f.agentId);
         if (f.kind === 'birth') {
           if (f.lineageId !== null) {
             integer(f.changedGenes, 0, 8);
@@ -176,8 +183,10 @@ export function validateChronicle(input: unknown, ctx: Context, agents?: readonl
       if (t.kind === 'creature') creatures++;
       else { check(t.kind === 'family' && roots.has(t.id), 'unknown family track'); families++; }
       timeline(t.facts, TRACK_FACT_LIMIT);
-      check(t.facts.every(f => t.kind === 'family' ? 'lineageId' in f && f.lineageId === t.id :
-        'agentId' in f && (f.agentId === t.id || (f.kind === 'birth' && f.parentId === t.id))), 'unrelated tracked fact');
+      check(t.facts.every(f => belongs(f, t.kind, t.id)), 'unrelated tracked fact');
+      const expected = state.recent.filter(f => f.tick > t.sinceTick && belongs(f, t.kind, t.id)).slice(-TRACK_FACT_LIMIT);
+      const suffix = t.facts.slice(t.facts.length - expected.length);
+      check(expected.length <= t.facts.length && expected.every((f,i) => f.id === suffix[i].id), 'track omits a subscribed fact');
     }
     check(creatures <= MAX_CREATURE_TRACKS && families <= MAX_FAMILY_TRACKS, 'track limit');
     fields(state.census, 'tick counts');
@@ -197,6 +206,20 @@ export function validateChronicle(input: unknown, ctx: Context, agents?: readonl
       }
       check(population <= cap, 'scarcity census population');
     } else check(state.scarcity === null, 'unseasonal scarcity census');
+    if (state.census.tick === tick) {
+      // The tick-end census precedes any editor introductions on the paused boundary.
+      const atCensus = agents.filter((_, i) => {
+        const origin = state.living[i].origin;
+        return origin.kind !== 'introduced' || origin.tick < tick;
+      });
+      const counts = regionalCounts(atCensus, config.world.width, config.world.height);
+      check(counts.every((n,i) => n === state.census.counts[i]), 'census disagrees with observed positions');
+      if (state.scarcity?.tick === tick) {
+        const families = [...familySizes(atCensus)];
+        check(families.length === state.scarcity.families.length && families.every(([id,n],i) =>
+          state.scarcity!.families[i][0] === id && state.scarcity!.families[i][1] === n), 'starting family census disagrees with observed members');
+      }
+    }
   }
   const retained = new Map<string, number>();
   for (const f of seen.values()) retained.set(f.kind, (retained.get(f.kind) ?? 0) + 1);

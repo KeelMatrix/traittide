@@ -21,7 +21,9 @@ test('a field journal follows a named creature and family through seasonal press
   await page.getByLabel('Starting community').selectOption('family-grove');
   await button(page, 'Start this world').click();
   await button(page, 'Pause simulation').click();
-  await page.getByText('Field guide to observation', { exact: true }).press('Enter');
+  await page.getByText('Field guide to observation', { exact: true }).press('Space');
+  await expect(page.locator('.lw-observation-guide')).toHaveAttribute('open', '');
+  await expect(button(page, 'Resume simulation')).toBeVisible();
   await button(page, 'Inspect a creature').press('Enter');
   await page.getByLabel('Creature name').fill('Sorrel');
   await button(page, 'Bookmark creature').press('Enter');
