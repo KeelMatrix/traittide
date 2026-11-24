@@ -1,19 +1,18 @@
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import type { GeneticsState } from '../analytics/Genetics';
 import { collectMetrics } from '../analytics/Metrics';
-import { validateCommands, validateMetrics } from '../experiments/ExperimentRunner';
+import { validateCommands, validateMetrics } from '../experiments/resultValidation';
 import { cloneConfig, validateConfig } from '../experiments/config';
 import { validateGeneticsState, validateIntroductionEvidence } from '../experiments/geneticsPersistence';
 import { validateGenome } from '../evolution/Genome';
 import { GENETICS_VERSION } from '../evolution/HereditaryGenetics';
-import { ENGINE_VERSION } from './Simulation';
 import { SpatialIndex } from './SpatialIndex';
 import { waterContact, type GeneratedTerrain } from './Terrain';
 import { World } from './World';
 import { Random } from './Random';
 import { prepareHabitatEdit } from './HabitatEdit';
 import { hypot } from './math';
-import { SPECIES, type Agent, type AgentAction, type AgentController, type Counters, type ExperimentConfig,
+import { ENGINE_VERSION, SPECIES, type Agent, type AgentAction, type AgentController, type Counters, type ExperimentConfig,
   type ExternalCommand, type Food, type Metrics, type Obstacle, type Vec2, type WorldEvent } from './types';
 
 export const MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024;
@@ -28,7 +27,7 @@ export interface WorldCheckpoint {
   counters: Counters; history: Metrics[]; genetics: GeneticsState | null; events: WorldEvent[]; commands: ExternalCommand[];
 }
 
-const fields = (names: string) => names.split(' ');
+const fields = (names: string) => names ? names.split(' ') : [];
 const behavior = fields('searching foraging fleeing hunting resting sharing');
 function check(ok: unknown, field: string): asserts ok {
   if (!ok) throw new Error(`Invalid world checkpoint: ${field}.`);

@@ -184,6 +184,33 @@ describe('actual simulation worker protocol', () => {
     expect(state().epoch).toBe(first.epoch + 1);
   });
 
+  it('acknowledges paused editor transactions and sends terrain only when its revision changes', () => {
+    const config = smallConfig();
+    config.version = 2;
+    config.world = { width: 480, height: 360, obstacles: 0, habitat: { version: 1, biome: 'meadow' } };
+    config.resources.count = 4;
+    send({ type: 'init', config, job: 5 });
+    send({ type: 'beginEdit', requestId: 1, job: 5 });
+    expect(state().status).toMatchObject({ paused: true, editing: true });
+    expect(messages.at(-1)).toMatchObject({ type: 'ack', requestId: 1 });
+    send({ type: 'edit', edit: { tool: 'sanctuary', cells: [0] }, requestId: 2, job: 5 });
+    expect(state().terrain).toMatchObject({ revision: 1, sanctuary: [0] });
+    expect(state().snapshot.terrainRevision).toBe(1);
+    send({ type: 'editEnvironment', values: { regeneration: 0.5 }, requestId: 3, job: 5 });
+    expect(state()).not.toHaveProperty('terrain');
+    send({ type: 'checkpoint', requestId: 4, job: 5 });
+    expect(messages.at(-1)).toMatchObject({ type: 'checkpoint', requestId: 4, revision: 2, job: 5, checkpoint: { tick: 0 } });
+    const count = messages.length;
+    vi.advanceTimersByTime(2000);
+    expect(messages).toHaveLength(count);
+    expect(vi.getTimerCount()).toBe(0);
+    send({ type: 'step', job: 5 });
+    expect(state().status).toMatchObject({ editing: false, canUndo: false, canRedo: false });
+    send({ type: 'undo', requestId: 5, job: 5 });
+    expect(messages.at(-1)).toMatchObject({ type: 'error', requestId: 5 });
+    expect(state().snapshot.tick).toBe(1);
+  });
+
   it('initializes, pauses, single-steps, and resets with a new epoch', () => {
     const config = smallConfig();
     send({ type: 'init', config });

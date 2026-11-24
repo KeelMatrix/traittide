@@ -3,6 +3,7 @@ import type { GeneticsResearchSnapshot } from '../analytics/ResearchSnapshot';
 import type { HabitatRecipe, TerrainKind } from './Terrain';
 import type { HabitatEdit } from './HabitatEdit';
 
+export const ENGINE_VERSION = '1.3.0';
 export const SPECIES = ['forager', 'cooperator', 'hunter', 'random'] as const;
 export type Species = typeof SPECIES[number];
 export type Behavior = 'searching' | 'foraging' | 'fleeing' | 'hunting' | 'resting' | 'sharing';

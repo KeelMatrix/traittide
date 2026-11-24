@@ -1,6 +1,8 @@
+import { MAX_WORLD_TICKS } from '../engine/Checkpoint';
 import { Simulation } from '../engine/Simulation';
 import { SimulationClock } from '../engine/SimulationClock';
-import { validateCommands } from '../experiments/ExperimentRunner';
+import { PausedHabitatHistory } from '../engine/HabitatHistory';
+import { applyExternalCommand, validateCommands } from '../experiments/ExperimentRunner';
 import type { ExternalCommand } from '../engine/types';
 import type { WorkerCommand, WorkerResponse } from './protocol';
 
@@ -9,7 +11,10 @@ let sim: Simulation | null = null, clock: SimulationClock | null = null, epoch =
 let lastTime = performance.now(), lastPublish = 0, perfTime = performance.now(), perfTicks = 0, perfCost = 0, tps = 0, tickMs = 0;
 let batchRemaining = 0, batchTarget = 0, commands: ExternalCommand[] = [], commandIndex = 0;
 let timer: ReturnType<typeof setTimeout> | undefined, job: number | undefined;
-let terrainSent = false;
+let sentTerrain: Simulation['world']['terrain'];
+let revision = 0, editing = false;
+const history = new PausedHabitatHistory();
+function closeEditor() { editing = false; history.clear(); }
 const send = (message: WorkerResponse) => scope.postMessage({ ...message, job });
 function schedule(): void {
   if (batchRemaining > 0 || (clock && !clock.paused)) {
@@ -21,44 +26,63 @@ function schedule(): void {
 }
 function publish(): void {
   if (!sim || !clock) return;
-  send({ type: 'state', snapshot: sim.snapshot(), status: { paused: clock.paused, speed: clock.speed, tps, tickMs, batchRemaining, batchTarget }, epoch,
-    ...(!terrainSent && sim.world.terrain ? { terrain: sim.world.terrain } : {}) });
-  terrainSent = true;
+  send({ type: 'state', snapshot: sim.snapshot(), status: { paused: clock.paused, speed: clock.speed, tps, tickMs, batchRemaining, batchTarget, editing, canUndo: history.canUndo, canRedo: history.canRedo }, epoch, revision,
+    ...(sentTerrain !== sim.world.terrain && sim.world.terrain ? { terrain: sim.world.terrain } : {}) });
+  sentTerrain = sim.world.terrain;
   lastPublish = performance.now();
 }
 function step(): void {
   if (!sim) return;
-  while (commandIndex < commands.length && commands[commandIndex].tick === sim.tick) sim.applyEnvironment(commands[commandIndex++].values);
-  const start = performance.now(); sim.step(); perfCost += performance.now() - start; perfTicks++;
+  while (commandIndex < commands.length && commands[commandIndex].tick === sim.tick) applyExternalCommand(sim, commands[commandIndex++]);
+  const start = performance.now(); sim.step(); revision++; perfCost += performance.now() - start; perfTicks++;
 }
 scope.onmessage = ({ data }) => {
+  const replacing = data.type === 'init' || data.type === 'reset' || data.type === 'restore' || data.type === 'batch';
+  if (!replacing && data.job !== job) return;
   job = data.job;
   try {
-    if (data.type === 'init' || data.type === 'reset' || data.type === 'batch') {
-      const next = new Simulation(data.config);
+    if (data.type === 'init' || data.type === 'reset' || data.type === 'batch' || data.type === 'restore') {
+      const next = data.type === 'restore' ? Simulation.restore(data.checkpoint) : new Simulation(data.config);
       if (data.type === 'batch' && (!Number.isInteger(data.ticks) || data.ticks < 0 || data.ticks > 1e7)) throw new Error('Batch length must be 0–10,000,000 ticks.');
       const nextCommands = data.type === 'batch' ? validateCommands(data.commands ?? [], data.ticks) : [];
       const speed = clock?.speed ?? 1;
       sim = next; clock = new SimulationClock(sim.config.simulation.fixedDeltaTime); clock.setSpeed(speed);
-      epoch++; terrainSent = false; lastTime = performance.now(); perfTicks = 0; perfCost = 0; perfTime = lastTime; tps = 0; tickMs = 0;
+      epoch++; revision = 0; closeEditor(); sentTerrain = undefined; lastTime = performance.now(); perfTicks = 0; perfCost = 0; perfTime = lastTime; tps = 0; tickMs = 0;
       batchRemaining = data.type === 'batch' ? data.ticks : 0; batchTarget = batchRemaining;
       commands = nextCommands; commandIndex = 0;
       clock.setPaused(data.type !== 'init');
       if (data.type === 'batch' && data.ticks === 0) {
-        while (commandIndex < commands.length) sim.applyEnvironment(commands[commandIndex++].values);
+        while (commandIndex < commands.length) applyExternalCommand(sim, commands[commandIndex++]);
         send({ type: 'complete', result: sim.result() });
       }
     } else if (sim && clock) {
-      if (data.type === 'pause') { batchRemaining = 0; batchTarget = 0; commands = []; clock.setPaused(data.paused); lastTime = performance.now(); perfTime = lastTime; perfTicks = 0; perfCost = 0; tps = 0; tickMs = 0; }
+      if (data.type === 'pause') {
+        if (!data.paused && sim.tick >= MAX_WORLD_TICKS) throw new Error('World reached its 10,000,000 tick limit. Save or export this habitat.');
+        if (!data.paused) closeEditor(); batchRemaining = 0; batchTarget = 0; commands = []; clock.setPaused(data.paused); lastTime = performance.now(); perfTime = lastTime; perfTicks = 0; perfCost = 0; tps = 0; tickMs = 0; }
       else if (data.type === 'speed') clock.setSpeed(data.speed);
-      else if (data.type === 'step') { batchRemaining = 0; batchTarget = 0; commands = []; clock.singleStep(step); }
-      else if (data.type === 'environment') { if (batchRemaining) throw new Error('Wait for the fixed-length run to finish before changing the environment.'); sim.applyEnvironment(data.values); }
-      else if (data.type === 'export') { send({ type: 'result', result: sim.result(), requestId: data.requestId }); return; }
+      else if (data.type === 'step') { closeEditor(); batchRemaining = 0; batchTarget = 0; commands = []; clock.singleStep(step); }
+      else if (data.type === 'environment') { if (batchRemaining) throw new Error('Wait for the fixed-length run to finish before changing the environment.'); if (editing) history.environment(sim, data.values); else sim.applyEnvironment(data.values); revision++; }
+      else if (data.type === 'checkpoint') {
+        if (batchRemaining) throw new Error('Wait for the fixed-length run to finish before saving.');
+        send({ type: 'checkpoint', requestId: data.requestId, checkpoint: sim.checkpoint(), revision });
+        return;
+      } else if (data.type === 'beginEdit') {
+        if (!sim.world.terrain || batchRemaining) throw new Error('Open a living habitat before editing.');
+        clock.setPaused(true); tps = 0; tickMs = 0; editing = true;
+      } else if (data.type === 'endEdit') closeEditor();
+      else if (data.type === 'edit' || data.type === 'editEnvironment' || data.type === 'undo' || data.type === 'redo') {
+        if (!editing || !clock.paused || batchRemaining) throw new Error('Enter Edit habitat before making changes.');
+        if (data.type === 'edit') history.apply(sim, data.edit);
+        else if (data.type === 'editEnvironment') history.environment(sim, data.values);
+        else sim = data.type === 'undo' ? history.undo(sim) : history.redo(sim);
+        revision++;
+      } else if (data.type === 'export') { send({ type: 'result', result: sim.result(), requestId: data.requestId }); return; }
     }
     publish();
+    if ('requestId' in data) send({ type: 'ack', requestId: data.requestId });
   } catch (error) {
     send({ type: 'error', message: error instanceof Error ? error.message : String(error),
-      fatal: data.type === 'init', requestId: data.type === 'export' ? data.requestId : undefined });
+      fatal: data.type === 'init' || data.type === 'restore', requestId: 'requestId' in data ? data.requestId : undefined });
   } finally { schedule(); }
 };
 function pump(): void {
@@ -71,8 +95,15 @@ function pump(): void {
       while (performance.now() < budget && (batchRemaining > 0 || clock.takeTick())) {
         step();
         if (batchRemaining > 0 && --batchRemaining === 0) {
-          while (commandIndex < commands.length && commands[commandIndex].tick === sim.tick) sim.applyEnvironment(commands[commandIndex++].values);
+          while (commandIndex < commands.length && commands[commandIndex].tick === sim.tick) applyExternalCommand(sim, commands[commandIndex++]);
           send({ type: 'complete', result: sim.result() }); publish(); break;
+        }
+        if (sim.tick === MAX_WORLD_TICKS) {
+          clock.setPaused(true);
+          tps = 0; tickMs = 0;
+          publish();
+          send({ type: 'error', message: 'World paused at its 10,000,000 tick limit. Save or export this habitat.' });
+          break;
         }
       }
       if (now - perfTime >= 1000) { tps = perfTicks / ((now - perfTime) / 1000); tickMs = perfTicks ? perfCost / perfTicks : 0; perfTicks = 0; perfCost = 0; perfTime = now; }

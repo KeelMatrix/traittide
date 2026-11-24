@@ -11,9 +11,9 @@ import { GeneticsTracker, type GeneticsMetrics, type GeneticsState } from '../an
 import { researchHistory } from '../analytics/ResearchSnapshot';
 import { prepareHabitatEdit, type HabitatEdit } from './HabitatEdit';
 import type { Vec2 } from './types';
-import { SPECIES, type Agent, type AgentAction, type AgentController, type AgentObservation, type AgentView, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type LiveParameters, type Metrics, type SimulationSnapshot, type Species } from './types';
+import { ENGINE_VERSION, SPECIES, type Agent, type AgentAction, type AgentController, type AgentObservation, type AgentView, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type LiveParameters, type Metrics, type SimulationSnapshot, type Species } from './types';
 
-export const ENGINE_VERSION = '1.3.0';
+export { ENGINE_VERSION } from './types';
 const RESTORE = Symbol('validated checkpoint');
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => hypot(a.x - b.x, a.y - b.y);
