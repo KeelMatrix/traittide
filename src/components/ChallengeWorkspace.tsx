@@ -255,15 +255,17 @@ export default function ChallengeWorkspace({source,resumeId,onExit,returnLabel='
       retry={()=>leave('retry')} exit={()=>leave('exit')} shelf={()=>leave('shelf')} variant={origin ? ()=>leave('variant'):undefined} author={authorStart ? ()=>leave('author'):undefined}/>}
     {screen==='play' && worker.failed && <button className="lw-secondary" disabled={busy} onClick={()=>void run(async owned=>{
       const f=await worker.capture();if(!owned())return;
-      if(f.progress.status === 'active'){await resume(f,savedRef.current?.revision ?? 0,owned,savedRef.current);if(owned()) setNotice('Recovered captured world tick '+f.progress.tick+'.');}
-      else {worker.close();reviewed(f,savedRef.current?.revision ?? 0);}
+      // A saved revision can contain an older, unfinished attempt. Recover the
+      // captured boundary and compare with the actual committed evidence.
+      await resume(f,savedRef.current?.revision ?? 0,owned,savedRef.current);
+      if(owned()) setNotice('Recovered captured world tick '+f.progress.tick+'.');
     })}>Recover last capture</button>}
     {screen==='play' && (saveFailed || worker.failed) && <button className="lw-secondary" onClick={()=>{if(window.confirm('Leave without saving the current state? Keep an exported copy first.'))leave('exit',true);}}>Leave without saving</button>}
     {screen==='review' && review && <RescueReview key={fileKey(review.file)} file={review.file} saved={review.revision>0} cards={cards} busy={busy} verified={verified} comparison={comparison}
       onVerify={verify} onCompare={compare} onContinue={f=>void run(owned=>resume(f,review.revision,owned))} onSave={saveDefinitionOrReview} onExport={f=>void run(async()=>exportData(f),'File exported.')}
       onStart={d=>void run(owned=>begin(d,owned))} onEdit={editCopy} onClose={()=>lobby(true)}/>}
     {screen==='lobby' && showShelf && <div ref={shelf} tabIndex={-1}><RescueShelf {...shelfProps} importFile={importFile}/></div>}
-    {manage && active && <RescueStorageManager title={active.title} busy={busy} failed={worker.failed} inspected={inspected?.file ?? null}
+    {manage && active && <RescueStorageManager title={active.title} terminal={worker.progress?.status!=='active'} busy={busy} failed={worker.failed} inspected={inspected?.file ?? null}
       error={error || worker.error || ''} notice={notice} close={closeManager}
       retry={()=>void run(async owned=>{await persist(owned);if(owned())closeManager();})}>
       <RescueShelf {...shelfProps} managing protectedId={saved ? fileKey(saved.evidence) : undefined}/>

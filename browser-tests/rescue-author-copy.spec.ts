@@ -55,7 +55,26 @@ test('edit a saved challenge as a separate copy after reopening and preserve its
   await expect(page.getByRole('alert')).toContainText('name alone');
   expect(await records(page)).toEqual(before);
   await page.getByLabel('Budget',{exact:true}).fill(String(original.budget+1));
+  // Pause delivery of one actual database open, before the write transaction.
+  await page.evaluate(()=>{
+    const open=IDBFactory.prototype.open;
+    IDBFactory.prototype.open=function(name,version) {
+      const request=open.call(this,name,version);
+      if(name==='traittide-rescue-v1') {
+        IDBFactory.prototype.open=open;
+        request.addEventListener('success',event=>{
+          event.stopImmediatePropagation();
+          (window as unknown as {releaseSave:()=>void}).releaseSave=()=>request.dispatchEvent(new Event('success'));
+        },{once:true});
+      }
+      return request;
+    };
+  });
   await button(page,'Save challenge').click();
+  await page.waitForFunction(()=>typeof (window as unknown as {releaseSave?:()=>void}).releaseSave==='function');
+  await expect(page.getByLabel('Challenge title')).toBeDisabled();
+  await expect(page.getByLabel('Budget',{exact:true})).toBeDisabled();
+  await page.evaluate(()=>(window as unknown as {releaseSave:()=>void}).releaseSave());
   await expect(page.getByRole('status')).toContainText('Saved in this browser');
   const after=await records(page);
   expect(after).toHaveLength(3);
@@ -76,4 +95,38 @@ test('edit a saved challenge as a separate copy after reopening and preserve its
   expect(begun.checkpoint).toEqual(copy.start);
   expect(begun.progress.remaining).toBe(original.budget+1);
   expect(errors).toEqual([]);
+});
+
+test('an in-flight comparison keeps the selected record paired with its checked outcome',async({page})=>{
+  const start=createScenario('lean-season');
+  const make=(id:string,ticks:number)=>{
+    const session=new ChallengeSession(start,id);session.step(ticks);session.abandon();return session.evidence();
+  };
+  const first=make('compare-focus-first',3),other=make('compare-focus-other',12);
+  await page.goto('./');await shelf(page);
+  const upload=(file:ChallengeEvidence)=>page.getByLabel('Import challenge file').setInputFiles({
+    name:'result.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file)),
+  });
+  await upload(other);await button(page,'Check saved result').click();
+  await button(page,'Save to this browser').click();await button(page,'Close review').click();
+  await upload(first);await button(page,'Check saved result').click();
+  const chooser=page.getByRole('combobox',{name:'Comparison attempt'});
+  await chooser.selectOption('attempt/'+other.attemptId);
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(message) {
+      if(message?.type==='verify'){
+        Worker.prototype.postMessage=send;
+        (window as unknown as {releaseCheck:()=>void}).releaseCheck=()=>send.call(this,message);
+      } else send.call(this,message);
+    };
+  });
+  await button(page,'Compare').click();
+  await page.waitForFunction(()=>typeof (window as unknown as {releaseCheck?:()=>void}).releaseCheck==='function');
+  await expect(chooser).toBeDisabled();await expect(chooser).toHaveValue('attempt/'+other.attemptId);
+  await page.evaluate(()=>(window as unknown as {releaseCheck:()=>void}).releaseCheck());
+  const times=page.getByRole('row').filter({has:page.getByRole('rowheader',{name:'Time in world'})});
+  await expect(times.getByRole('cell').first()).toHaveText('0.3 s');
+  await expect(times.getByRole('cell').last()).toHaveText('1.2 s');
+  await expect(chooser).toBeEnabled();
 });

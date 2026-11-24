@@ -14,3 +14,4 @@
 .rescue-recovery { border: 1px solid var(--edge); padding: .75rem 1rem; margin-bottom: 1rem; border-radius: 8px; }
 .rescue-recovery p { margin: 0 0 .45rem; }
 .rescue-author details input { max-width: 9rem; }
+.rescue-form-controls { margin: 0; border: 0; padding: 0; min-width: 0; }

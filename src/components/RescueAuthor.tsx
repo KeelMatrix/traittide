@@ -37,6 +37,7 @@ export function RescueAuthor({ start, initial, copying, busy, onTest, onSave, on
     <h2 id="author-heading">{copying ? 'Edit a copy' : 'Create challenge from this world'}</h2>
     <p>{copying ? 'Change a goal, time limit, budget or tool to create a separate challenge. The original challenge and its results stay saved.' : 'Your personal world stays paused while you design and test this rescue.'}</p>
     <p>Starting world · {start.terrain?.biome} · {start.agents.length} living creatures · {start.food.length} food sites</p>
+    <fieldset className="rescue-form-controls" aria-label="Challenge settings" disabled={busy}>
     <div className="rescue-draft-fields">
       <label>Challenge title<input value={spec.title} maxLength={80} onChange={e => update({ title: e.target.value })}/></label>
       <label>Briefing<textarea rows={2} value={spec.description} maxLength={480} onChange={e => update({ description: e.target.value })}/></label>
@@ -70,6 +71,7 @@ export function RescueAuthor({ start, initial, copying, busy, onTest, onSave, on
       <div className="rescue-fields"><label>Duration in ticks<input type="number" min={1} max={3600} value={Number.isFinite(spec.duration) ? spec.duration : ''} onChange={e=>update({duration:numeric(e.target.value)})}/></label>
         {spec.objectives.map((o,i)=><label key={i}>Hold ticks {i+1}<input type="number" min={0} max={spec.duration} value={Number.isFinite(o.holdTicks) ? o.holdTicks : ''} onChange={e=>objective(i,{holdTicks:numeric(e.target.value)})}/></label>)}</div>
     </details>
+    </fieldset>
     <p>Sharing includes your title, briefing, starting ecosystem and rules. Private names and bookmarks stay in My Worlds.</p>
     {error && <p role="alert" className="rescue-error">{error}</p>}
     <div className="rescue-actions"><button className="lw-primary" disabled={busy} onClick={() => make(onTest)}><Play size={15}/>Test challenge</button>

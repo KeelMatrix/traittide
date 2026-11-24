@@ -77,7 +77,7 @@ export function RescueReview({file,saved,busy,verified,cards,comparison,onVerify
           {file.progress.status === 'active' && <button className="lw-primary" disabled={busy} onClick={()=>onContinue(file)}>Continue attempt</button>}
         </div>}
         {verified.matched && <div className="rescue-compare"><h3>Compare attempts</h3>
-          <label>Comparison attempt<select value={other} onChange={e=>{setOther(e.target.value);onCompare('');}}><option value="">Choose a saved attempt or result</option>
+          <label>Comparison attempt<select disabled={busy} value={other} onChange={e=>{setOther(e.target.value);onCompare('');}}><option value="">Choose a saved attempt or result</option>
             {cards.filter(c=>c.kind !== 'Definition' && !c.issue && c.id !== 'attempt/'+file.attemptId).map(c=><option key={c.id} value={c.id}>{c.title} · {statusLabels[c.status]} · {c.remaining} credits left · {c.id.slice(-6)}</option>)}</select></label>
           <button className="lw-secondary" disabled={!other || busy} onClick={()=>onCompare(other)}>Compare</button>
           {comparison && <OutcomeComparison definition={def} first={verified.recomputed} second={comparison}/>}

@@ -3,11 +3,11 @@ import { metricNames } from '../challenges/labels';
 import type { ShelfFile } from '../challenges/library';
 
 interface Props {
-  title:string; busy:boolean; failed:boolean; inspected:ShelfFile|null; error:string; notice:string;
+  title:string; terminal:boolean; busy:boolean; failed:boolean; inspected:ShelfFile|null; error:string; notice:string;
   children:ReactNode; close():void; retry():void;
 }
 /** This dialog never opens a worker. The running session stays paused behind it. */
-export function RescueStorageManager({title,busy,failed,inspected,error,notice,children,close,retry}:Props) {
+export function RescueStorageManager({title,terminal,busy,failed,inspected,error,notice,children,close,retry}:Props) {
   const dialog=useRef<HTMLDialogElement>(null);
   const details=useRef<HTMLHeadingElement>(null);
   const save=useRef<HTMLButtonElement>(null);
@@ -19,8 +19,8 @@ export function RescueStorageManager({title,busy,failed,inspected,error,notice,c
   useEffect(()=>{if(!busy && notice.startsWith('Deleted '))save.current?.focus();},[busy,notice]);
   const def=inspected && (inspected.format==='traittide-challenge' ? inspected : inspected.definition);
   return <dialog ref={dialog} className="rescue-manager" aria-labelledby="manage-title" onCancel={event=>{event.preventDefault();if(!busy)close();}}>
-    <header><div><h2 id="manage-title">Manage saved records</h2><p><strong>{title}</strong> is paused. Inspect or export an old record, then choose which one to delete.</p></div>
-      <button className="lw-secondary" disabled={busy} onClick={close}>Back to attempt</button></header>
+    <header><div><h2 id="manage-title">Manage saved records</h2><p><strong>{title}</strong> {terminal ? 'has ended. Your result stays open.' : 'is paused.'} Inspect or export an old record, then choose which one to delete.</p></div>
+      <button className="lw-secondary" disabled={busy} onClick={close}>Back to {terminal ? 'result' : 'attempt'}</button></header>
     {error && <p role="alert" className="rescue-error">{error}</p>}
     {notice && <p role="status" className="rescue-notice">{notice}</p>}
     {inspected && def && <section className="rescue-record-preview" aria-labelledby="inspected-title">
@@ -30,6 +30,6 @@ export function RescueStorageManager({title,busy,failed,inspected,error,notice,c
       {inspected.format!=='traittide-challenge' && <p>{inspected.progress.spent} credits spent · {inspected.progress.remaining} left</p>}
     </section>}
     {children}
-    <footer><button ref={save} className="lw-primary" disabled={busy || failed} onClick={retry}>Retry saving this attempt</button></footer>
+    <footer><button ref={save} className="lw-primary" disabled={busy || failed} onClick={retry}>Retry saving this {terminal ? 'result' : 'attempt'}</button></footer>
   </dialog>;
 }
