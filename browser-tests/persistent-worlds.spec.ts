@@ -1,7 +1,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import type { WorldCheckpoint } from '../src/engine/Checkpoint';
+import { parsePersonalWorld } from '../src/experiments/personalWorld';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function checkpoint(page: Page, info: TestInfo, filename: string) {
@@ -9,7 +9,8 @@ async function checkpoint(page: Page, info: TestInfo, filename: string) {
   await button(page, 'Export world').click();
   const path = info.outputPath(filename);
   await (await waiting).saveAs(path);
-  return { cp: JSON.parse(readFileSync(path, 'utf8')) as WorldCheckpoint, path };
+  const file = parsePersonalWorld(readFileSync(path, 'utf8'));
+  return { cp: file.checkpoint, file, path };
 }
 async function library(page: Page) {
   const details = page.locator('details.lw-library');
@@ -99,7 +100,7 @@ test('a named habitat continues after reload and its independent copies travel t
   await expect(page.getByTestId('tick')).toHaveText(String(saved.cp.tick + 1));
   const cliPath = info.outputPath('cli-continued.json');
   execFileSync(process.execPath, ['--import', 'tsx', 'scripts/headless.ts', '--checkpoint', saved.path, '--ticks', '1', '--output', cliPath]);
-  expect((await checkpoint(page, info, 'browser-continued.json')).cp).toEqual(JSON.parse(readFileSync(cliPath, 'utf8')));
+  expect((await checkpoint(page, info, 'browser-continued.json')).file).toEqual(parsePersonalWorld(readFileSync(cliPath, 'utf8')));
   await library(page);
   const original = page.getByRole('region', { name: 'Heron Pond', exact: true });
   await original.getByRole('button', { name: 'Duplicate' }).click();
@@ -119,7 +120,7 @@ test('a named habitat continues after reload and its independent copies travel t
   expect((await checkpoint(page, info, 'original-again.json')).cp).toEqual(saved.cp);
   await library(page);
   await page.getByLabel('Import world checkpoint').setInputFiles(copy.path);
-  await expect(page.getByRole('heading', { level: 1, name: 'pond-copy', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Heron Pond copy', exact: true })).toBeVisible();
   expect((await checkpoint(page, info, 'imported.json')).cp).toEqual(copy.cp);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);
@@ -158,7 +159,7 @@ test('fresh worlds supersede unfinished saves and file imports', async ({ page }
   await expect(page.getByText('Saved in this browser', { exact: true })).toHaveCount(0);
   await library(page);
   await expect(page.getByRole('region', { name: 'Late save' })).toHaveCount(0);
-  await page.getByLabel('Import world checkpoint').setInputFiles({ name: 'delayed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original.cp)) });
+  await page.getByLabel('Import world checkpoint').setInputFiles({ name: 'delayed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original.file)) });
   await expect.poll(() => page.evaluate(() => 'releaseFile' in window)).toBe(true);
   await button(page, 'Choose another world').click();
   await button(page, 'Wetlands').click();

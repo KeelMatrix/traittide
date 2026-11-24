@@ -1,17 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MAX_CHECKPOINT_BYTES, parseCheckpoint, type WorldCheckpoint } from './engine/Checkpoint';
-import { cancelWorldRestore, captureWorld, getStore, restoreWorld } from './store';
-import { deleteWorld, listWorlds, newWorldId, readWorld, worldName, writeWorld, type LibraryCard } from './experiments/worldLibrary';
+import { MAX_CHECKPOINT_BYTES, type WorldCheckpoint } from './engine/Checkpoint';
+import { cancelWorldRestore, captureWorld, getStore, restoreWorld, send } from './store';
+import { deleteWorld, listWorlds, newWorldId, readWorld, writeWorld, type LibraryCard } from './experiments/worldLibrary';
+import { emptyWorldView, parsePersonalWorld, personalWorld, trackingIds, worldName, type WorldView } from './experiments/personalWorld';
 import { download } from './experiments/storage';
 
 interface Active {
-  id: string; name: string; stored: number; savedRevision: number | null; fallback?: WorldCheckpoint;
+  id: string; name: string; stored: number; savedRevision: number | null; savedView: WorldView; fallback?: WorldCheckpoint;
 }
 type Notify = (message: string | null) => void;
 
 export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notice: Notify, error: Notify) {
   const [active, setActive] = useState<Active | null>(null);
   const owner = useRef(active);
+  const [view, setView] = useState<WorldView>(emptyWorldView);
+  const observation = useRef(view);
+  const replaceView = useCallback((next: WorldView) => {
+    observation.current = next;
+    setView(next);
+  }, []);
+  const changeView = useCallback((patch: Partial<WorldView>) => {
+    const previous = observation.current, next = { ...previous, ...patch };
+    if (next.selectedId === null) next.follow = false;
+    if (JSON.stringify(next) === JSON.stringify(previous)) return;
+    const tracking = trackingIds(next);
+    if (owner.current && getStore().connection === 'ready' && getStore().terrain &&
+        JSON.stringify(trackingIds(previous)) !== JSON.stringify(tracking)) {
+      send({ type: 'trackStories', ...tracking });
+    }
+    replaceView(next);
+  }, [replaceView]);
   const [draftName, setDraftName] = useState('');
   const currentDraftName = useRef(draftName);
   const changeName = useCallback((value: string) => {
@@ -48,12 +66,14 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
   }, [refresh]);
   const fresh = useCallback((name?: string) => {
     invalidate();
-    assign(name ? { id: newWorldId(), name, stored: 0, savedRevision: null } : null);
-  }, [assign, invalidate]);
+    const view = emptyWorldView();
+    replaceView(view);
+    assign(name ? { id: newWorldId(), name, stored: 0, savedRevision: null, savedView: view } : null);
+  }, [assign, invalidate, replaceView]);
   const confirmReplacement = useCallback(() => {
     const previous = owner.current;
     if (!previous) return true;
-    if (previous.stored && previous.savedRevision === getStore().revision && previous.name === currentDraftName.current.trim() && getStore().status.paused)
+    if (previous.stored && previous.savedRevision === getStore().revision && previous.name === currentDraftName.current.trim() && JSON.stringify(previous.savedView) === JSON.stringify(observation.current) && getStore().status.paused)
       return window.confirm(`Replace the active world “${previous.name}”? Its saved copy will stay in My Worlds.`);
     return window.confirm(`Replace “${previous.name}”? Unsaved changes to this world will be discarded.`);
   }, []);
@@ -71,8 +91,9 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
   }
   async function openCheckpoint(cp: WorldCheckpoint, identity: Active, owned: () => boolean) {
     if (!owned()) return;
-    await restoreWorld(cp);
+    await restoreWorld(cp, trackingIds(identity.savedView));
     if (!owned()) return;
+    replaceView(identity.savedView);
     assign(identity);
     onOpened(cp);
   }
@@ -81,13 +102,14 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       const previous = owner.current;
       if (!previous) throw new Error('Start a living world before saving.');
       name = worldName(name);
+      const capturedView = observation.current;
       const { checkpoint, revision } = await captureWorld();
       if (!owned()) return;
-      const pending = { ...previous, name, savedRevision: null, fallback: checkpoint };
+      const pending = { ...previous, name, savedRevision: null, savedView: capturedView, fallback: checkpoint };
       assign(pending);
-      const stored = await writeWorld(previous.id, name, previous.stored, checkpoint);
+      const stored = await writeWorld(previous.id, name, previous.stored, checkpoint, capturedView);
       if (!owned()) return;
-      assign({ ...pending, stored, savedRevision: revision });
+      assign({ ...pending, stored, savedRevision: revision, savedView: capturedView });
       notice(`Saved “${name}” · tick ${checkpoint.tick} · library revision ${stored}.`);
       await refresh();
     });
@@ -100,23 +122,23 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
   async function open(id: string) {
     await action(async owned => {
       const entry = await readWorld(id);
-      await openCheckpoint(entry.checkpoint, { id, name: entry.name, stored: entry.revision, savedRevision: 0, fallback: entry.checkpoint }, owned);
+      await openCheckpoint(entry.checkpoint, { id, name: entry.name, stored: entry.revision, savedRevision: 0, savedView: entry.view, fallback: entry.checkpoint }, owned);
     }, true);
   }
-  async function addCopy(checkpoint: WorldCheckpoint, name: string, owned: () => boolean) {
+  async function addCopy(checkpoint: WorldCheckpoint, name: string, view: WorldView, owned: () => boolean) {
     const id = newWorldId();
-    await openCheckpoint(checkpoint, { id, name, stored: 0, savedRevision: null, fallback: checkpoint }, owned);
+    await openCheckpoint(checkpoint, { id, name, stored: 0, savedRevision: null, savedView: view, fallback: checkpoint }, owned);
     if (!owned()) return;
-    const stored = await writeWorld(id, name, 0, checkpoint);
+    const stored = await writeWorld(id, name, 0, checkpoint, view);
     if (!owned()) return;
-    assign({ id, name, stored, savedRevision: 0, fallback: checkpoint });
+    assign({ id, name, stored, savedRevision: 0, savedView: view, fallback: checkpoint });
     notice(`Saved “${name}” · tick ${checkpoint.tick} · library revision ${stored}.`);
     await refresh();
   }
   async function duplicate(id: string) {
     await action(async owned => {
       const entry = await readWorld(id);
-      if (owned()) await addCopy(entry.checkpoint, entry.name.slice(0, 75) + ' copy', owned);
+      if (owned()) await addCopy(entry.checkpoint, entry.name.slice(0, 75) + ' copy', entry.view, owned);
     }, true);
   }
   async function importWorld(file: File) {
@@ -124,28 +146,31 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       if (file.size > MAX_CHECKPOINT_BYTES) throw new Error('World file exceeds 16 MiB.');
       const text = await file.text();
       if (!owned()) return;
-      const cp = parseCheckpoint(text);
-      if (!cp.terrain) throw new Error('Choose a Living Worlds habitat checkpoint.');
-      const name = file.name.replace(/\.json$/i, '').replace(/^traittide-world-/, '').slice(0, 80).trim() || 'Imported world';
-      await addCopy(cp, name, owned);
+      const fileWorld = parsePersonalWorld(text);
+      await addCopy(fileWorld.checkpoint, fileWorld.name, fileWorld.view, owned);
     }, true);
   }
-  function exportFile(name: string, cp: WorldCheckpoint) {
+  function exportFile(name: string, cp: WorldCheckpoint, view: WorldView) {
     const filename = name.replace(/[^\p{Letter}\p{Number} ._-]/gu, '_');
-    download(`traittide-world-${filename}.json`, JSON.stringify(cp));
+    const data = JSON.stringify(personalWorld(name, view, cp));
+    if (new Blob([data]).size > MAX_CHECKPOINT_BYTES) throw new Error('Personal world exceeds the 16 MiB portable file limit.');
+    download(`traittide-world-${filename}.json`, data);
   }
   async function exportWorld(id?: string) {
     await action(async owned => {
       if (id) {
         const entry = await readWorld(id);
-        if (owned()) exportFile(entry.name, entry.checkpoint);
+        if (owned()) exportFile(entry.name, entry.checkpoint, entry.view);
         return;
       }
       const item = owner.current;
       if (!item) throw new Error('Open a habitat to export it.');
-      const cp = getStore().connection === 'failed' ? item.fallback : (await captureWorld()).checkpoint;
+      const failed = getStore().connection === 'failed';
+      const view = failed ? item.savedView : observation.current;
+      const name = failed ? item.name : currentDraftName.current.trim() || item.name;
+      const cp = failed ? item.fallback : (await captureWorld()).checkpoint;
       if (!cp) throw new Error('No captured checkpoint is available.');
-      if (owned()) exportFile(item.name, cp);
+      if (owned()) exportFile(name, cp, view);
     });
   }
   async function rename(id: string, name: string) {
@@ -153,7 +178,7 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       const card = cardFor(id), entry = await readWorld(id);
       if (!owned()) return;
       name = worldName(name);
-      const stored = await writeWorld(id, name, card.revision, entry.checkpoint);
+      const stored = await writeWorld(id, name, card.revision, entry.checkpoint, entry.view);
       if (!owned()) return;
       if (owner.current?.id === id && owner.current.stored === card.revision) assign({ ...owner.current, name, stored });
       await refresh();
@@ -169,7 +194,20 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       await refresh();
     });
   }
-  const dirty = !!active && (active.savedRevision !== getStore().revision || active.name !== draftName.trim());
+  // Undo can retire the allocator IDs of a paused introduction. Forget references
+  // before a later branch can allocate the same ID to a different creature.
+  const live = getStore(), metrics = live.snapshot?.metrics;
+  const nextId = live.status.editing && metrics && live.snapshot
+    ? live.snapshot.config.agents.population + metrics.births + (metrics.counters.introductions ?? 0) + 1 : null;
+  useEffect(() => {
+    if (nextId === null) return;
+    const previous = observation.current;
+    const valid = (id: number | null) => id !== null && id < nextId ? id : null;
+    const journal = { creatures: previous.journal.creatures.filter(item => item.id < nextId),
+      families: previous.journal.families.filter(item => item.id < nextId) };
+    changeView({ journal, selectedId: valid(previous.selectedId), selectedFamilyId: valid(previous.selectedFamilyId) });
+  }, [nextId, changeView]);
+  const dirty = !!active && (active.savedRevision !== getStore().revision || active.name !== draftName.trim() || JSON.stringify(active.savedView) !== JSON.stringify(view));
   const running = !!active && !getStore().status.paused;
   useEffect(() => {
     if (!dirty && !running) return;
@@ -177,6 +215,6 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, running]);
-  return { active, cards, busy, dirty, draftName, changeName,
+  return { active, cards, busy, dirty, draftName, changeName, view, changeView,
     fresh, confirmReplacement, invalidate, save, open, rename, duplicate, exportWorld, remove, importWorld };
 }

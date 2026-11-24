@@ -1,3 +1,4 @@
+import { livingWorldConfig } from '../experiments/livingWorld';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Simulation } from '../engine/Simulation';
 import { World } from '../engine/World';
@@ -209,6 +210,33 @@ describe('actual simulation worker protocol', () => {
     send({ type: 'undo', requestId: 5, job: 5 });
     expect(messages.at(-1)).toMatchObject({ type: 'error', requestId: 5 });
     expect(state().snapshot.tick).toBe(1);
+  });
+
+  it('suspends an inactive habitat and preserves its ecological trajectory across speeds and idle time', () => {
+    const config = livingWorldConfig('drylands', 24);
+    const initial = new Simulation(config);
+    initial.step(117);
+    send({ type: 'restore', checkpoint: initial.checkpoint() });
+    send({ type: 'speed', speed: 5 });
+    send({ type: 'pause', paused: false });
+    vi.advanceTimersByTime(145);
+    send({ type: 'inactive' });
+    const paused = state().snapshot.tick;
+    expect(paused).toBeGreaterThan(120);
+    expect(state().status.paused).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(120_000);
+    expect(state().snapshot.tick).toBe(paused);
+    send({ type: 'speed', speed: 0.5 });
+    send({ type: 'pause', paused: false });
+    vi.advanceTimersByTime(125);
+    send({ type: 'pause', paused: true });
+    const tick = state().snapshot.tick;
+    initial.step(tick - 117);
+    send({ type: 'checkpoint', requestId: 10 });
+    const saved = messages.at(-1);
+    expect(saved?.type).toBe('checkpoint');
+    if (saved?.type === 'checkpoint') expect(saved.checkpoint).toEqual(initial.checkpoint());
   });
 
   it('initializes, pauses, single-steps, and resets with a new epoch', () => {

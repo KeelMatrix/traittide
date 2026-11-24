@@ -22,7 +22,7 @@ function LibraryCard({ card, library }: { card: WorldCard; library: MyWorldsProp
   const active = library.activeId === card.id;
   return <section className="lw-library-card" aria-label={card.name}>
     <div className="lw-card-heading"><h3>{card.name}</h3><small>{card.corrupt ? 'Unreadable' : active && library.dirty ? 'Active · unsaved changes' : active ? 'Active · saved' : 'Saved'}</small></div>
-    {card.corrupt ? <p>This entry could not be validated. You can delete it to reclaim its space.</p> :
+    {card.corrupt ? <p>{card.issue ?? 'This entry could not be validated.'} You can delete it to reclaim its space.</p> :
       <p>{card.biome ? BIOME_NAMES[card.biome] : 'Lab ecosystem'} · Saved tick {card.tick.toLocaleString()} · {card.population.toLocaleString()} creatures</p>}
     {renaming ? <form className="lw-card-confirm" onSubmit={event => {
       event.preventDefault();

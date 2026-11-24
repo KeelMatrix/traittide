@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { parseCheckpoint } from '../src/engine/Checkpoint';
+import { parsePersonalWorld } from '../src/experiments/personalWorld';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function showLibrary(page: Page) {
@@ -19,7 +19,7 @@ async function downloadActive(page: Page) {
   const pending = page.waitForEvent('download');
   await button(page, 'Export world').click();
   const file = await pending;
-  return parseCheckpoint(await readFile((await file.path())!, 'utf8'));
+  return parsePersonalWorld(await readFile((await file.path())!, 'utf8')).checkpoint;
 }
 
 test('world storage unavailable keeps the active world unsaved and exportable', async ({ page }) => {

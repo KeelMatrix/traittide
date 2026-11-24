@@ -4,6 +4,7 @@ import type { GeneratedTerrain } from '../engine/Terrain';
 import type { WorldCheckpoint } from '../engine/Checkpoint';
 import type { HabitatEdit } from '../engine/HabitatEdit';
 
+export interface StoryTracking { creatureIds: number[]; familyIds: number[] }
 export type EditorCommand =
   | { type: 'beginEdit' | 'endEdit' | 'undo' | 'redo' }
   | { type: 'edit'; edit: HabitatEdit }
@@ -16,7 +17,9 @@ export type WorkerCommand = (
   | { type: 'step' }
   | { type: 'environment'; values: LiveParameters }
   | (EditorCommand & { requestId: number })
-  | { type: 'restore'; checkpoint: WorldCheckpoint }
+  | { type: 'restore'; checkpoint: WorldCheckpoint; tracking?: StoryTracking }
+  | ({ type: 'trackStories' } & StoryTracking)
+  | { type: 'inactive' }
   | { type: 'export' | 'checkpoint'; requestId: number }
   | { type: 'batch'; config: ExperimentConfig; ticks: number; commands?: ExternalCommand[] }
 ) & { job?: number };

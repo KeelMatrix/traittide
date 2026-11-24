@@ -1,20 +1,17 @@
 import type { Biome } from '../engine/Terrain';
-import { MAX_CHECKPOINT_BYTES, parseCheckpoint, type WorldCheckpoint } from '../engine/Checkpoint';
+import { MAX_CHECKPOINT_BYTES, type WorldCheckpoint } from '../engine/Checkpoint';
+
+import { parsePersonalWorld, personalWorld, worldName, type WorldView } from './personalWorld';
 
 export const WORLD_LIMIT = 8;
 export const LIBRARY_BYTES = 48 * 1024 * 1024;
 const DB = 'traittide-personal-worlds-v1';
 const STORE = 'worlds';
 export const newWorldId = () => crypto.randomUUID();
-export function worldName(value: string): string {
-  const name = value.trim();
-  if (!name || name.length > 80) throw new Error('Use a world name between 1 and 80 characters.');
-  return name;
-}
 interface Entry { id: string; name: string; revision: number; json: string }
-export interface LibraryEntry { id: string; name: string; revision: number; checkpoint: WorldCheckpoint }
+export interface LibraryEntry { id: string; name: string; revision: number; checkpoint: WorldCheckpoint; view: WorldView }
 export interface LibraryCard {
-  id: string; name: string; revision: number; biome: Biome | null; tick: number; population: number; corrupt?: boolean;
+  id: string; name: string; revision: number; biome: Biome | null; tick: number; population: number; corrupt?: boolean; issue?: string;
 }
 const byteSize = (value: string) => new TextEncoder().encode(value).byteLength;
 function decode(entry: Entry): LibraryEntry {
@@ -22,9 +19,9 @@ function decode(entry: Entry): LibraryEntry {
       !Number.isSafeInteger(entry.revision) || entry.revision < 1 || typeof entry.json !== 'string' || entry.json.length > MAX_CHECKPOINT_BYTES) {
     throw new Error('Damaged world record. Export your other worlds before deleting this entry.');
   }
-  const checkpoint = parseCheckpoint(entry.json);
-  if (!checkpoint.terrain) throw new Error('My Worlds requires a generated habitat.');
-  return { id: entry.id, revision: entry.revision, name: entry.name, checkpoint };
+  const { checkpoint, view, name } = parsePersonalWorld(entry.json);
+  if (name !== entry.name) throw new Error('Damaged world record: name differs from the portable copy.');
+  return { id: entry.id, revision: entry.revision, name: entry.name, checkpoint, view };
 }
 function storageError(reason: unknown) {
   if (reason instanceof Error && reason.name === 'Error') return reason;
@@ -77,9 +74,9 @@ export function listWorlds(): Promise<LibraryCard[]> {
       try {
         const { id, name, revision, checkpoint } = decode(row);
         cards.push({ id, name, revision, biome: checkpoint.terrain!.biome, tick: checkpoint.tick, population: checkpoint.agents.length });
-      } catch {
+      } catch (err) {
         cards.push({ id: String(cursor.primaryKey), name: typeof row?.name === 'string' ? row.name.slice(0, 80) : 'Damaged world',
-          revision: Number.isSafeInteger(row?.revision) ? row.revision : -1, biome: null, tick: 0, population: 0, corrupt: true });
+          revision: Number.isSafeInteger(row?.revision) ? row.revision : -1, biome: null, tick: 0, population: 0, corrupt: true, issue: err instanceof Error ? err.message : 'Unreadable world.' });
       }
       cursor.continue();
     };
@@ -97,13 +94,13 @@ export function readWorld(id: string): Promise<LibraryEntry> {
   });
 }
 function conflict(): never { throw new Error('World changed in another tab. Open its latest revision or export your unsaved copy.'); }
-export function writeWorld(id: string, name: string, expected: number, checkpoint: WorldCheckpoint): Promise<number> {
-  const json = JSON.stringify(checkpoint);
+export function writeWorld(id: string, name: string, expected: number, checkpoint: WorldCheckpoint, view: WorldView): Promise<number> {
+  const json = JSON.stringify(personalWorld(name, view, checkpoint));
   name = worldName(name);
   if (byteSize(json) > MAX_CHECKPOINT_BYTES) throw new Error('World exceeds the checkpoint size limit.');
   if (!checkpoint.terrain) throw new Error('My Worlds requires a generated habitat.');
   // Only commit checkpoint bytes that the next session can open.
-  parseCheckpoint(json);
+  parsePersonalWorld(json);
   return transact('readwrite', (store, done, fail) => {
     const request = store.openCursor();
     let bytes = byteSize(json), count = 1, found = false;

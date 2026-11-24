@@ -4,7 +4,7 @@ import type { WorldCheckpoint } from './engine/Checkpoint';
 import type { HabitatEdit } from './engine/HabitatEdit';
 import type { GeneratedTerrain } from './engine/Terrain';
 import { DEFAULT_CONFIG } from './experiments/config';
-import type { EditorCommand, WorkerCommand, WorkerResponse, WorkerStatus } from './workers/protocol';
+import type { EditorCommand, StoryTracking, WorkerCommand, WorkerResponse, WorkerStatus } from './workers/protocol';
 
 const IDLE: WorkerStatus = { paused: true, speed: 1, tps: 0, tickMs: 0, batchRemaining: 0, batchTarget: 0 };
 const REQUEST_TIMEOUT = 10_000;
@@ -86,13 +86,13 @@ export function startWorker(config: ExperimentConfig = DEFAULT_CONFIG, paused = 
   current = session;
   update({ connection: 'starting', error: null, status: IDLE });
   connect(session);
-  try { session.worker.postMessage({ type: paused ? 'reset' : 'init', config, job: session.job } satisfies WorkerCommand); }
+  try { session.worker.postMessage({ type: paused || (typeof document !== 'undefined' && document.hidden) ? 'reset' : 'init', config, job: session.job } satisfies WorkerCommand); }
   catch { dispose(session, 'Unable to send initial configuration.'); }
   return () => dispose(session);
 }
 
 // Keep the live worker until the candidate publishes its validated, paused world.
-export function restoreWorld(checkpoint: WorldCheckpoint): Promise<void> {
+export function restoreWorld(checkpoint: WorldCheckpoint, tracking?: StoryTracking): Promise<void> {
   cancelWorldRestore();
   return new Promise((resolve, reject) => {
     const candidate = makeSession();
@@ -129,7 +129,7 @@ export function restoreWorld(checkpoint: WorldCheckpoint): Promise<void> {
       worker.onmessage!(event);
       resolve();
     };
-    try { worker.postMessage({ type: 'restore', checkpoint, job: candidate.job } satisfies WorkerCommand); }
+    try { worker.postMessage({ type: 'restore', checkpoint, tracking, job: candidate.job } satisfies WorkerCommand); }
     catch { fail('Unable to send checkpoint to the worker.'); }
   });
 }
@@ -146,8 +146,18 @@ export function send(command: WorkerCommand): boolean {
     session.startup = setTimeout(() => dispose(session, 'World generation timed out. Restart the worker.'), REQUEST_TIMEOUT);
     update({ connection: 'starting', error: null });
   }
-  try { session.worker.postMessage({ ...command, job: session.job }); return true; }
+  try {
+    const outbound = command.type === 'init' && typeof document !== 'undefined' && document.hidden ? { ...command, type: 'reset' } : command;
+    session.worker.postMessage({ ...outbound, job: session.job }); return true;
+  }
   catch { dispose(session, 'Unable to send command to simulation worker.'); return false; }
+}
+// Page lifecycle messages can arrive during startup. Queue behind the init message.
+export function suspendLiveWorld(): void {
+  const session = current;
+  if (!session) return;
+  try { session.worker.postMessage({ type: 'inactive', job: session.job } satisfies WorkerCommand); }
+  catch { dispose(session, 'Unable to suspend simulation worker.'); }
 }
 export function getStore(): Store { return state; }
 export function subscribeSimulation(callback: () => void): () => void {

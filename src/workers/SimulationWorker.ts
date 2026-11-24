@@ -4,7 +4,7 @@ import { SimulationClock } from '../engine/SimulationClock';
 import { PausedHabitatHistory } from '../engine/HabitatHistory';
 import { applyExternalCommand, validateCommands } from '../experiments/ExperimentRunner';
 import type { ExternalCommand } from '../engine/types';
-import type { WorkerCommand, WorkerResponse } from './protocol';
+import type { StoryTracking, WorkerCommand, WorkerResponse } from './protocol';
 
 const scope = globalThis as unknown as { onmessage: ((event: MessageEvent<WorkerCommand>) => void) | null; postMessage(message: WorkerResponse): void };
 let sim: Simulation | null = null, clock: SimulationClock | null = null, epoch = 0;
@@ -13,6 +13,7 @@ let batchRemaining = 0, batchTarget = 0, commands: ExternalCommand[] = [], comma
 let timer: ReturnType<typeof setTimeout> | undefined, job: number | undefined;
 let sentTerrain: Simulation['world']['terrain'];
 let revision = 0, editing = false;
+let observation: StoryTracking | undefined;
 const history = new PausedHabitatHistory();
 function closeEditor() { editing = false; history.clear(); }
 const send = (message: WorkerResponse) => scope.postMessage({ ...message, job });
@@ -43,9 +44,12 @@ scope.onmessage = ({ data }) => {
   try {
     if (data.type === 'init' || data.type === 'reset' || data.type === 'batch' || data.type === 'restore') {
       const next = data.type === 'restore' ? Simulation.restore(data.checkpoint) : new Simulation(data.config);
+      const tracking = data.type === 'restore' ? data.tracking : undefined;
+      if (tracking) next.trackStories(tracking.creatureIds, tracking.familyIds);
       if (data.type === 'batch' && (!Number.isInteger(data.ticks) || data.ticks < 0 || data.ticks > 1e7)) throw new Error('Batch length must be 0–10,000,000 ticks.');
       const nextCommands = data.type === 'batch' ? validateCommands(data.commands ?? [], data.ticks) : [];
       const speed = clock?.speed ?? 1;
+      observation = tracking;
       sim = next; clock = new SimulationClock(sim.config.simulation.fixedDeltaTime); clock.setSpeed(speed);
       epoch++; revision = 0; closeEditor(); sentTerrain = undefined; lastTime = performance.now(); perfTicks = 0; perfCost = 0; perfTime = lastTime; tps = 0; tickMs = 0;
       batchRemaining = data.type === 'batch' ? data.ticks : 0; batchTarget = batchRemaining;
@@ -56,7 +60,13 @@ scope.onmessage = ({ data }) => {
         send({ type: 'complete', result: sim.result() });
       }
     } else if (sim && clock) {
-      if (data.type === 'pause') {
+      if (data.type === 'trackStories') {
+        sim.trackStories(data.creatureIds, data.familyIds);
+        observation = { creatureIds: data.creatureIds, familyIds: data.familyIds };
+      } else if (data.type === 'inactive') {
+        if (batchRemaining || clock.paused) return;
+        clock.setPaused(true); lastTime = performance.now(); tps = 0; tickMs = 0;
+      } else if (data.type === 'pause') {
         if (!data.paused && sim.tick >= MAX_WORLD_TICKS) throw new Error('World reached its 10,000,000 tick limit. Save or export this habitat.');
         if (!data.paused) closeEditor(); batchRemaining = 0; batchTarget = 0; commands = []; clock.setPaused(data.paused); lastTime = performance.now(); perfTime = lastTime; perfTicks = 0; perfCost = 0; tps = 0; tickMs = 0; }
       else if (data.type === 'speed') clock.setSpeed(data.speed);
@@ -74,7 +84,14 @@ scope.onmessage = ({ data }) => {
         if (!editing || !clock.paused || batchRemaining) throw new Error('Enter Edit habitat before making changes.');
         if (data.type === 'edit') history.apply(sim, data.edit);
         else if (data.type === 'editEnvironment') history.environment(sim, data.values);
-        else sim = data.type === 'undo' ? history.undo(sim) : history.redo(sim);
+        else {
+          sim = data.type === 'undo' ? history.undo(sim) : history.redo(sim);
+          if (observation) {
+            const nextId = 1 + sim.config.agents.population + sim.counters.births + (sim.counters.introductions ?? 0);
+            observation = { creatureIds: observation.creatureIds.filter(id => id < nextId), familyIds: observation.familyIds.filter(id => id < nextId) };
+            sim.trackStories(observation.creatureIds, observation.familyIds);
+          }
+        }
         revision++;
       } else if (data.type === 'export') { send({ type: 'result', result: sim.result(), requestId: data.requestId }); return; }
     }
