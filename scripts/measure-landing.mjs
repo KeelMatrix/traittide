@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -32,5 +33,50 @@ try {
     }));
     console.log(JSON.stringify({ visit: i + 1, ...navigation, assetBytes: [...files.values()].reduce((a,b) => a+b,0), assets: Object.fromEntries(files) }));
     await context.close();
+  }
+  if (process.argv.includes('--idle')) {
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      window.idleCounts = { frames: 0, messages: 0 };
+      const frame = window.requestAnimationFrame;
+      window.requestAnimationFrame = callback => frame.call(window, time => { window.idleCounts.frames++; callback(time); });
+      const NativeWorker = Worker;
+      window.Worker = class extends NativeWorker {
+        constructor(...args) { super(...args); this.addEventListener('message', () => { window.idleCounts.messages++; }); }
+      };
+    });
+    await page.goto(url);
+    const button = name => page.getByRole('button', { name, exact: true });
+    await button('Try a challenge').click();
+    await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Meadow refuge', exact: true }) })
+      .getByRole('button', { name: 'Start challenge', exact: true }).click();
+    async function sample(state) {
+      const counts = await page.evaluate(async () => {
+        // A newly mounted map can draw once after its initial ResizeObserver callback.
+        // Require quiescence before measuring, and fail if scheduling never settles.
+        const deadline = performance.now() + 1500;
+        for (;;) {
+          const initial = { ...window.idleCounts };
+          await new Promise(resolve => setTimeout(resolve, 120));
+          if (initial.frames === window.idleCounts.frames && initial.messages === window.idleCounts.messages) break;
+          if (performance.now() >= deadline) throw new Error('The rescue scene did not settle.');
+        }
+        const before = { ...window.idleCounts };
+        await new Promise(resolve => setTimeout(resolve, 400));
+        return { frames: window.idleCounts.frames - before.frames, messages: window.idleCounts.messages - before.messages };
+      });
+      console.log(JSON.stringify({ state, milliseconds: 400, ...counts }));
+      assert.deepEqual(counts, { frames: 0, messages: 0 });
+    }
+    await button('Apply to cell').waitFor();
+    await sample('ready');
+    await page.getByLabel('Column', { exact: true }).fill('3');
+    await page.getByLabel('Row', { exact: true }).fill('7');
+    await button('Apply to cell').click();
+    await button('Run').click();
+    await page.getByText('Saved in this browser', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Rescue succeeded' }).waitFor();
+    await sample('succeeded');
+    await page.close();
   }
 } finally { lines.close(); await browser?.close(); server.kill(); }

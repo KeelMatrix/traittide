@@ -2,6 +2,10 @@
 
 The landing page offers three local experiences. **Start this world** opens a relaxed habitat with unrestricted editing. **My Worlds** reopens a personal habitat. **Try a challenge** opens a measured rescue with a frozen starting population, a deadline and an intervention budget. The research Lab remains available from the workspace navigation.
 
+![Meadow refuge at its frozen starting tick, with its budget, objectives and permitted plant intervention](images/rescue-desktop.png)
+
+The narrow layout puts the habitat first, followed by the budget and keyboard-accessible placement controls. [390-pixel production screenshot after planting and reopening](images/rescue-narrow.png)
+
 ## Take over a habitat
 
 Choose a curated card for its briefing. Each card has a solution verified through the same commands available to players. The attempt opens ready and paused. The world tick tells you how old the habitat is. Elapsed ticks start at zero when you take it over. The budget and objective readouts show the actual measurements, minimums and consecutive ticks earned.
@@ -25,7 +29,7 @@ The shelf holds 12 definitions, attempts and results together, up to 48 MiB per 
 1. Open the world you want to use. Shape it or advance through an event, then choose **Create challenge from this world**. The worker pauses at a tick boundary. The draft contains a copy of the full ecosystem, including edits, depleted resources, descendants and the current season.
 2. Write a title and briefing. Choose one to four objectives, their thresholds and continuous intervals. Set the deadline, permitted tools, cost per tool, budget and optional required phase.
 3. Choose **Test challenge**. The worker enforces the draft rules during this attempt. You can return to the draft and revise it. Changing the start or rules gives future attempts a new challenge identity.
-4. **Save definition** keeps a local copy. **Export definition** shares the frozen simulation and the authored briefing. The personal-world display name, private creature names, family labels and bookmarks remain in the personal journal. Text you type in the briefing is included in the export.
+4. **Save definition** keeps a local copy. **Export definition** shares the frozen simulation and the authored briefing. The personal-world display name, private creature names, family labels and bookmarks remain in the personal journal. The file includes the retained simulation facts, numeric subjects of tracked histories, and text you type in the briefing.
 
 The rule validator rejects unsupported versions and contradictory limits. A passed validation checks structure and known bounds. Demonstrating a solution requires a successful attempt and replay. [Objective and evidence contract](CHALLENGE_RULES.md)
 
