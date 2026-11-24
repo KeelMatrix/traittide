@@ -24,7 +24,7 @@ export function WorldPortrait({ terrain, snapshot }: { terrain: GeneratedTerrain
   return <canvas ref={ref} role="img" aria-label={`Generated ${terrain.biome} habitat and founder creatures, seed ${terrain.seed}`} style={{ width: '100%', height: '100%', display: 'block' }}/>;
 }
 
-export function CreaturePortrait({ species }: { species: Species }) {
+export function CreaturePortrait({ species, id }: { species: Species; id?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current?.getContext('2d');
@@ -32,7 +32,7 @@ export function CreaturePortrait({ species }: { species: Species }) {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 210, 132);
     const zoom = species === 'hunter' ? 6.2 : species === 'random' ? 9.7 : 8.2;
     c.save(); c.translate(species === 'hunter' ? 116 : 105, species === 'forager' ? 82 : 70); c.scale(zoom, zoom);
-    paintCreature(c, species); c.restore();
-  }, [species]);
+    paintCreature(c, species, 0, 'searching', id); c.restore();
+  }, [species, id]);
   return <canvas ref={ref} width={210} height={132} aria-hidden="true" style={{ width: 70, height: 44, maxWidth: '100%', objectFit: 'contain' }}/>;
 }

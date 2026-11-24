@@ -3,6 +3,12 @@ import { ArrowRight, Check, ChevronDown, Compass, Dices, Download, Droplets, Loc
 import { BIOMES, type Biome, type GeneratedTerrain } from '../engine/Terrain';
 import { SPECIES, type Agent, type Behavior, type ExperimentConfig, type SimulationSnapshot, type Species } from '../engine/types';
 import { BIOME_NAMES } from '../experiments/livingWorld';
+import type { WorldJournal } from '../experiments/personalWorld';
+import { storyForCreature } from '../analytics/Chronicle';
+import { flankMark } from '../rendering/CreatureArt';
+import { SeasonalConditions } from './SeasonalConditions';
+import { BookmarkControl, Bookmarks, FamilyRecord } from './CreatureStories';
+import { FieldChronicle, ObservationGuide, type RecordedPlace } from './FieldChronicle';
 import { freshWorldSeed, type useWorldPreview } from '../useWorldPreview';
 import { send } from '../store';
 import type { WorkerStatus } from '../workers/protocol';
@@ -75,7 +81,7 @@ interface SelectionProps {
   library: ReactNode;
 }
 export function WorldSelection({ preview, onStart, hasActive, onReturn, library }: SelectionProps) {
-  const { selection: { biome, seed }, select, cancel, outcome } = preview;
+  const { selection: { biome, seed, mode, community }, select, cancel, outcome } = preview;
   const [seedText, setSeedText] = useState(String(seed));
   const [seedError, setSeedError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -135,6 +141,13 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, library 
             <label>World seed<input inputMode="numeric" value={seedText} onChange={event => setSeedText(event.target.value)} aria-invalid={!!seedError}/></label>
             {seedError && <p role="alert">{seedError}</p>}<button className="lw-secondary">Preview seed</button>
           </form></details></div>
+        <details className="lw-setup"><summary>Environment settings</summary>
+          <label>Environment mode<select value={mode} onChange={e => select(biome, seed, e.target.value === 'seasonal' ? 'seasonal' : 'constant')}>
+            <option value="seasonal">Seasonal cycle</option><option value="constant">Constant conditions</option></select></label>
+          <label>Starting community<select value={community} onChange={e => select(biome, seed, mode, e.target.value === 'family-grove' ? 'family-grove' : 'mixed')}>
+            <option value="mixed">Mixed community</option><option value="family-grove">Family grove</option></select></label>
+          <p>Family grove begins with one hunter and faster food regrowth. Try it to follow a hare family across generations.</p>
+        </details>
         <button ref={startButton} className="lw-start" disabled={!ready} onClick={() => { if (ready) onStart(ready.snapshot.config); }}>Start this world <ArrowRight size={17}/></button>
         {hasActive && <p className="lw-change-note">Starting replaces the active experiment. Previewing leaves it running or paused as you set it.</p>}
       </section>
@@ -143,9 +156,16 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, library 
   </main>;
 }
 
-function SelectedCreature({ agent, selectedId, follow, onFollow, onInspect, onNext, population, editing }:
-  { agent?: Agent; selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; onNext(): void; population: number; editing?: boolean }) {
+function SelectedCreature({ agent, snapshot, journal, onJournalChange, onFamily, selectedId, follow, onFollow, onInspect, onNext, population, editing }:
+  { agent?: Agent; snapshot: SimulationSnapshot; journal: WorldJournal; onJournalChange(value: WorldJournal): void; onFamily(id: number): void;
+    selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; onNext(): void; population: number; editing?: boolean }) {
   const entry = agent && inhabitants[agent.species];
+  const retained = selectedId !== null && snapshot.chronicle ? storyForCreature(snapshot.chronicle, selectedId) : [];
+  const death = retained.find(f => f.kind === 'death' && f.agentId === selectedId);
+  const origin = retained.find(f => 'agentId' in f && f.agentId === selectedId);
+  const lineage = agent?.lineageId ?? (origin && 'lineageId' in origin ? origin.lineageId : null);
+  const name = journal.creatures.find(row => row.id === selectedId)?.name;
+  const mark = agent && flankMark(agent.id);
   const focusAfterInspect = useRef(false);
   const followButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -156,17 +176,20 @@ function SelectedCreature({ agent, selectedId, follow, onFollow, onInspect, onNe
   }, [agent?.id]);
   return <section className="lw-notebook" aria-labelledby="lw-observer-heading">
     <span className="lw-overline"><Compass size={14}/> Field notes</span>
-    <h2 id="lw-observer-heading">{agent && entry ? entry.name + ' #' + agent.id : 'Creature observer'}</h2>
+    <h2 id="lw-observer-heading">{selectedId === null ? 'Creature observer' : (name || entry?.name || 'Creature') + ' #' + selectedId}</h2>
     {agent && entry ? <>
-      <div className="lw-animal"><CreaturePortrait species={agent.species}/><span>{entry.role}<small>Generation {agent.generation}</small></span></div>
+      <div className="lw-animal"><CreaturePortrait species={agent.species} id={agent.id}/><span>{entry.role}<small>Generation {agent.generation}</small>
+        {mark && <small>{mark.count} {mark.name} flank {mark.count === 1 ? 'spot' : 'spots'} · cosmetic</small>}</span></div>
       <p className="lw-behavior">{activities[agent.behavior]}</p>
       <dl className="lw-vitals"><div><dt>Energy</dt><dd>{Math.round(agent.energy)} / {Math.round(agent.traits.maxEnergy)}</dd></div><div><dt>Nearby food sites</dt><dd>{agent.perceived.food}</dd></div>
       {agent.parentId !== null && <div><dt>Parent</dt><dd>#{agent.parentId}</dd></div>}</dl>
       <p>{agent.controller === 'heritable-forager' ? 'This forager inherits eight behavioral parameters. Offspring can inherit changes.' : agent.controller === 'evolved-forager' ? 'This forager uses a shared set of fixed behavioral parameters, which can be optimized offline in Lab.' : 'This creature follows a fixed rule-based policy.'}</p>
       <button ref={followButton} className="lw-secondary" aria-pressed={follow} disabled={editing} onClick={onFollow}><LocateFixed size={15}/>{follow ? 'Stop following' : 'Follow creature'}</button>
       {population > 1 && <button className="lw-link lw-next" onClick={onNext}>Next creature <ArrowRight size={13}/></button>}
-    </> : <><p>{selectedId !== null ? 'The selected creature has died.' : population === 0 ? 'No living creatures remain in this world.' : 'Select a creature on the map to see its current behavior, energy and family.'}</p>
+    </> : <><p>{selectedId !== null ? death?.kind === 'death' ? 'Died of ' + death.cause + ' at tick ' + death.tick + '.' : 'This creature is no longer living. Its death details are unavailable.' : population === 0 ? 'No living creatures remain in this world.' : 'Select a creature on the map to see its current behavior, energy and family.'}</p>
       <button className="lw-secondary" disabled={!population} onClick={() => { focusAfterInspect.current = true; onInspect(); }}><LocateFixed size={15}/> Inspect a creature</button></>}
+    {selectedId !== null && <BookmarkControl id={selectedId} subject="creature" journal={journal} onJournalChange={onJournalChange}/>}
+    {lineage != null && <button className="lw-link lw-family-link" onClick={() => onFamily(lineage)}>Inspect family <ArrowRight size={14}/></button>}
   </section>;
 }
 
@@ -176,9 +199,21 @@ interface LiveProps {
   onChoose(): void; onRestart(): void; onExport(): void;
   library: ReactNode; worldName: string; draftName: string; onNameChange(name: string): void; dirty: boolean; saving: boolean;
   onSave(name: string): void; onExportWorld(): void;
+  journal: WorldJournal; onJournalChange(value: WorldJournal): void; selectedFamilyId: number | null; onSelectFamily(id: number | null): void;
 }
-export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, follow, onFollow, onChoose, onRestart, onExport, library, worldName, draftName, onNameChange, dirty, saving, onSave, onExportWorld }: LiveProps) {
+export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, follow, onFollow, onChoose, onRestart, onExport, library, worldName, draftName, onNameChange, dirty, saving, onSave, onExportWorld, journal, onJournalChange, selectedFamilyId, onSelectFamily }: LiveProps) {
   const { metrics } = snapshot;
+  const [place, setPlace] = useState<RecordedPlace | null>(null);
+  const map = useRef<HTMLElement>(null), family = useRef<HTMLDivElement>(null), observer = useRef<HTMLDivElement>(null);
+  function inspectFamily(id: number) {
+    onSelectFamily(id);
+    family.current?.focus();
+  }
+  function inspectCreature(id: number) {
+    setPlace(null);
+    onSelect(id);
+    observer.current?.focus();
+  }
   const heading = useRef<HTMLHeadingElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const editor = useHabitatEditor(!!status.editing, () => onFollow(false));
@@ -208,12 +243,15 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
       <button className="lw-secondary" onClick={onChoose}><Map size={15}/> Choose another world</button>
     </div>
     {library}
-    <div className="lw-layout"><section className="lw-map-card lw-live-map" aria-label="Living habitat">
+    <ObservationGuide/>
+    <div className="lw-layout"><section className="lw-map-card lw-live-map" ref={map} tabIndex={-1} aria-label="Living habitat">
       <div className="lw-map-toolbar"><button ref={editButton} className="lw-secondary" disabled={editor.busy} aria-pressed={!!status.editing} onClick={status.editing ? editor.leave : editor.enter}>
         <Paintbrush size={15}/>{status.editing ? 'Done editing' : 'Edit habitat'}</button>
         {status.editing && <span>Editing at tick {snapshot.tick}</span>}
       </div>
-      <SimulationViewport selectedId={selectedId} onSelect={onSelect} follow={follow} onFollow={onFollow} editor={editor.map}/>
+      <SimulationViewport selectedId={selectedId} highlightedLineageId={selectedFamilyId} onSelect={onSelect} follow={follow} onFollow={onFollow} editor={editor.map} recordedPlace={place}/>
+      {place && <div className="lw-place"><span>Recorded location · tick {place.tick}. The map shows the current world.</span>
+        <button className="lw-link" onClick={() => setPlace(null)}>Clear marker</button></div>}
       <div className="lw-transport">
         <button className="lw-play" disabled={editor.busy} aria-label={status.paused ? 'Resume simulation' : 'Pause simulation'} onClick={() => send({ type: 'pause', paused: !status.paused })}>
           {status.paused ? <Play size={16}/> : <Pause size={16}/>} {status.paused ? 'Resume' : 'Pause'}</button>
@@ -221,19 +259,24 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
         <label>Speed <select aria-label="Playback speed" value={status.speed} onChange={event => send({ type: 'speed', speed: Number(event.target.value) })}>
           {[0.25, 0.5, 1, 2, 5, 10].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</select></label>
         <span className="lw-clock"><b>{status.paused ? 'Paused' : 'Running'}</b> · Tick <span data-testid="tick">{snapshot.tick}</span></span>
-      </div><HabitatKey terrain={terrain} hasRocks={snapshot.obstacles.length > 0}/>
+      </div><SeasonalConditions snapshot={snapshot} terrain={terrain} creature={selected}/><HabitatKey terrain={terrain} hasRocks={snapshot.obstacles.length > 0}/>
       {editor.cursor !== null && <LocalObservation cell={editor.cursor} terrain={terrain} snapshot={snapshot}/>}
+      <FieldChronicle snapshot={snapshot} creatureId={selectedId} familyId={selectedFamilyId} onInspect={inspectCreature} onFamily={inspectFamily}
+        onPlace={point => { onFollow(false); setPlace(point); map.current?.focus(); }}/>
     </section>
     <aside className="lw-observations">
       {status.editing && <HabitatCreator editor={editor} status={status} snapshot={snapshot}/>}
       {editor.feedback && (status.editing || editor.feedback.error) && <p className={editor.feedback.error ? 'lw-edit-error' : 'lw-edit-feedback'} role={editor.feedback.error ? 'alert' : 'status'}>{editor.feedback.text}</p>}
-      {(!status.editing || editor.mode === 'inspect') && <SelectedCreature agent={selected} selectedId={selectedId} population={metrics.population} follow={follow} editing={status.editing} onFollow={() => onFollow(!follow)}
+      <Bookmarks journal={journal} onSelect={inspectCreature} onSelectFamily={inspectFamily}/>
+      <div ref={observer} tabIndex={-1}>{(!status.editing || editor.mode === 'inspect') && <SelectedCreature agent={selected} snapshot={snapshot} journal={journal} onJournalChange={onJournalChange} onFamily={inspectFamily} selectedId={selectedId} population={metrics.population} follow={follow} editing={status.editing} onFollow={() => onFollow(!follow)}
         onNext={() => {
           const index = snapshot.agents.findIndex(agent => agent.id === selectedId);
           const next = snapshot.agents[(index + 1) % snapshot.agents.length];
           if (next) onSelect(next.id);
         }}
-        onInspect={() => onSelect(snapshot.agents.find(agent => agent.species === 'forager')?.id ?? snapshot.agents[0]?.id ?? null)}/>}
+        onInspect={() => onSelect(snapshot.agents.find(agent => agent.species === 'forager')?.id ?? snapshot.agents[0]?.id ?? null)}/>}</div>
+      <div ref={family} tabIndex={-1}>{selectedFamilyId !== null && <FamilyRecord key={selectedFamilyId} id={selectedFamilyId} snapshot={snapshot}
+        selectedId={selectedId} journal={journal} onJournalChange={onJournalChange} onInspect={inspectCreature} onClose={() => onSelectFamily(null)}/>}</div>
       {latestEvent && <p className="lw-event">At tick {latestEvent.tick}, creature #{latestEvent.agentId} {eventNames[latestEvent.kind]}.</p>}
       <section className="lw-census"><h2>World census</h2><dl className="lw-vitals">
       <div><dt>Living creatures</dt><dd>{metrics.population}</dd></div><div><dt>Births</dt><dd>{metrics.births}</dd></div><div><dt>Deaths</dt><dd>{metrics.deaths}</dd></div>

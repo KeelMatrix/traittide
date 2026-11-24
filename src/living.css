@@ -205,6 +205,52 @@
 .lw-save-world {margin-top:16px;padding:13px 16px;align-items:flex-end;background:#e9eddf;border:1px solid var(--edge);border-radius:9px}
 .lw-save-world input {max-width:240px}
 .lw-save-world>span {align-self:flex-end;padding:8px 0}
+.lw-setup,.lw-observation-guide,.lw-retention {font-size:13px;color:var(--muted-ink)}
+.lw-setup {margin:.3rem 0 1rem}
+.lw-setup summary,.lw-observation-guide summary,.lw-retention summary,.lw-weather-detail summary {width:fit-content;cursor:pointer;color:var(--forest);font-weight:650}
+.lw-observation-guide {margin:0 0 12px}
+.lw-observation-guide svg {vertical-align:text-bottom}
+.lw-observation-guide ol {max-width:78ch;margin:8px 0;padding-left:22px;line-height:1.6}
+.lw-setup p,.lw-weather-detail p,.lw-family p,.lw-fact-detail p,.lw-retention p {font-size:13px;line-height:1.5;color:var(--muted-ink);margin:6px 0}
+.lw-setup label,.lw-weather-detail label,.lw-bookmark label,.lw-family label,.lw-chronicle-heading label {display:grid;gap:3px;font-weight:600;font-size:12px;color:var(--muted-ink);margin:8px 0;max-width:100%}
+.lw-setup select,.lw-weather-detail select,.lw-bookmark input,.lw-family select,.lw-chronicle select {max-width:100%;background:var(--card);border:1px solid #a6b29f;color:var(--ink);padding:6px 8px;border-radius:4px;font-size:13px}
+.lw-conditions {padding:12px 16px;background:#e6edde;border-top:1px solid var(--edge);font-size:13px}
+.lw-conditions[data-phase=scarcity] {background:#f0e5d4}
+.lw-conditions[data-phase=recovery] {background:#dfede7}
+.lw-season-heading,.lw-weather-note,.lw-chronicle-heading,.lw-bookmarks,.lw-bookmarks b,.lw-bookmark>div,.lw-pages,.lw-place {display:flex;align-items:center;gap:8px}
+.lw-season-heading h2 {margin:0!important;font-size:20px!important}
+.lw-season-heading small,.lw-ancestry small {display:block;font-size:12px;color:var(--muted-ink)}
+.lw-season-heading progress {margin-left:auto;max-width:24%;height:6px;accent-color:var(--forest)}
+.lw-weather-note {margin:8px 0;font-weight:600}
+.lw-weather-detail {margin-top:8px}
+.lw-weather-detail label {max-width:235px}
+.lw-rate {display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:10px 0}
+.lw-rate dt {font-size:11px;color:var(--muted-ink)}
+.lw-rate dd {margin:3px 0;color:var(--ink);font-weight:650}
+.lw-chronicle {border-top:1px solid var(--edge);padding:15px 16px}
+.lw-chronicle-heading {justify-content:space-between;align-items:flex-end;flex-wrap:wrap}
+.lw-chronicle-heading h2 {font-size:24px!important}
+.lw-chronicle-heading label {margin:0}
+.lw-facts {padding:0;margin:10px 0;list-style:none}
+.lw-facts li {border-top:1px solid var(--edge)}
+.lw-facts button {display:grid;grid-template-columns:minmax(4.4rem,auto) 1fr;align-items:baseline;gap:8px;width:100%;padding:9px 4px;background:transparent;color:var(--ink);text-align:left;font-size:13px;line-height:1.4}
+.lw-facts button span,.lw-pages span {font-size:11px;color:var(--forest);font-weight:650;font-variant-numeric:tabular-nums}
+.lw-facts button:hover,.lw-facts button[aria-pressed=true] {background:#e7ecdd;color:var(--ink)}
+.lw-pages {justify-content:flex-end}
+.lw-retention {margin-top:8px}
+.lw-fact-detail {margin:8px 0;background:#ebece0;border-left:3px solid #627957;padding:9px 12px;font-size:13px}
+.lw-fact-detail button {margin-right:15px}
+.lw-bookmarks {flex-wrap:wrap;gap:3px 12px;border-bottom:1px solid var(--edge);padding-bottom:8px;margin-bottom:12px;font-size:12px;overflow-wrap:anywhere}
+.lw-bookmarks b {flex-basis:100%}
+.lw-bookmarks button,.lw-family h2,.lw-notebook h2 {overflow-wrap:anywhere}
+.lw-bookmark {margin-top:10px;border-top:1px solid var(--edge)}
+.lw-bookmark>div,.lw-place {flex-wrap:wrap}
+.lw-bookmark small {font-size:11px}
+.lw-family {border-left:2px solid #808f66;padding-left:12px;margin:16px 0}
+.lw-family h2 {font-size:25px;margin:5px 0}
+.lw-family .lw-link {margin-top:6px}
+.lw-ancestry {overflow-wrap:anywhere}
+.lw-place {padding:5px 14px;font-size:12px;background:#f2e9d7}
 @media(max-width:650px) {
   .lw-library {margin-bottom:12px}
   .lw-library-inner {padding:10px}

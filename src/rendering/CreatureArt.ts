@@ -80,8 +80,19 @@ function beetle(c: Ink, stride: number) {
   oval(c, -4.5, 1.4, .8, .48, '#c5adc0');
 }
 
+const flankInks = [
+  { name: 'cream', color: '#fff1be' }, { name: 'copper', color: '#a84c24' },
+  { name: 'slate', color: '#455367' }, { name: 'umber', color: '#654032' },
+] as const;
+
+/** Flank marks depend only on the stable creature ID. They consume no random draws. */
+export function flankMark(id: number) {
+  const pigment = Math.imul(id, 0x9e3779b1) >>> 0;
+  return { ...flankInks[pigment % flankInks.length], count: 1 + (pigment >>> 8) % 3 };
+}
+
 /** Positive X is the nose. Gait follows measured distance travelled. */
-export function paintCreature(c: Ink, species: Species, stride = 0, behavior: Behavior = 'searching') {
+export function paintCreature(c: Ink, species: Species, stride = 0, behavior: Behavior = 'searching', id?: number) {
   c.lineJoin = 'round'; c.lineCap = 'round';
   const rest = behavior === 'resting';
   if (rest) c.scale(1.01, .84);
@@ -89,6 +100,10 @@ export function paintCreature(c: Ink, species: Species, stride = 0, behavior: Be
   else if (species === 'hunter') fox(c, stride, rest);
   else if (species === 'cooperator') badger(c, stride, rest);
   else beetle(c, stride);
+  if (id !== undefined) {
+    const mark = flankMark(id);
+    for (let i = 0; i < mark.count; i++) oval(c, -4 + i * 1.85, -1.15 - (i % 2) * .75, .85, .65, mark.color, -.35);
+  }
 }
 
 export function drawAnimal(c: Ink, agent: Agent, zoom: number, reducedMotion: boolean) {
@@ -100,7 +115,7 @@ export function drawAnimal(c: Ink, agent: Agent, zoom: number, reducedMotion: bo
   oval(c, -.5, 1.7, agent.species === 'hunter' ? 9 : 6.9, 3.5, '#28382747');
   const stride = reducedMotion || agent.behavior === 'resting' ? 0 : Math.sin(agent.distance * .43) * .72;
   if (agent.behavior === 'fleeing' || agent.behavior === 'hunting') c.scale(1.07, .94);
-  paintCreature(c, agent.species, stride, agent.behavior);
+  paintCreature(c, agent.species, stride, agent.behavior, agent.id);
   c.restore();
 }
 

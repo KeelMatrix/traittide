@@ -1,6 +1,6 @@
 # TraitTide
 
-TraitTide is an experimental, local-first ecosystem simulator. Shape a habitat, follow a creature as it feeds or flees, and save the living population to continue another day. Lab shows observations from the same simulation.
+TraitTide is an experimental, local-first ecosystem simulator. Name a hare, follow its family through a dry spell, shape its habitat and save the living population to continue another day. Lab shows measurements from that same world.
 
 ![A generated TraitTide habitat in Living Worlds](docs/images/living-worlds.png)
 
@@ -23,10 +23,12 @@ On Windows, use `npm.cmd` if PowerShell blocks the npm script shim. You can also
 ## Explore your first world
 
 1. Choose **Meadow**, **Drylands** or **Wetlands**. The preview shows the actual founder population and food sites. **New seed** generates another layout. **Advanced seed** accepts an explicit seed, including zero.
-2. Choose **Start this world**, then **Edit habitat**. Paint **Deep water** on an empty patch and add a **Shallow crossing**. Use **Plant food** near the water and **Introduce creature** on clear ground.
-3. Choose **Resume**. Click a creature or use **Inspect a creature**, then **Follow creature**. Open **Lab** for the same population, genealogy and measurements.
-4. In Living Worlds, pause, give the habitat a **World name** and choose **Save world**. After closing and reopening the app, expand **My Worlds** and choose **Continue**. The population opens paused at its saved tick.
-5. **Duplicate** a saved world to try a different intervention. **Export world** downloads a resumable checkpoint. **Export result** records measurements, interventions and the recipe for replay.
+2. For a smaller starting community, open **Environment settings** and choose **Family grove**. Choose **Start this world**, then **Inspect a creature**. Give it a name and choose **Bookmark creature**. Choose **Inspect family** to name or bookmark its lineage.
+3. Watch **Seasonal conditions** as the ticks advance. During scarcity, a shaded quarter identifies the local dry spell. **Inspect local conditions** shows how the ground, season and event affect a plant's regrowth. Choose a tick in **World chronicle** to inspect the observation or locate its recorded position on the current map.
+4. Use **Edit habitat** to plant food, make a pond and crossing, or introduce a creature on clear ground. Resume and watch the reserves. **Inspect family member** selects a living relative, and **Follow creature** follows that individual. Lab retains the same population and selection.
+5. Pause, give the habitat a **World name** and choose **Save world**. Reopen **My Worlds → Continue** to return paused at the saved tick. No simulation runs while the app is closed. **Duplicate** makes an independent copy. **Export world** carries the live checkpoint, names, bookmarks and follow selection. **Export result** records measurements, the environmental schedule and the interventions for replay.
+
+The world chronicle keeps 128 recent facts, with up to 32 more per selected or bookmarked subject. Eight creature and four family bookmarks fit in a world. The origin-local library holds eight worlds and 48 MiB total, with a 16 MiB limit per portable world. A failed write leaves the live world unsaved and available to export. [Environmental model](docs/ENVIRONMENT.md) · [Chronicle and family records](docs/CREATURE_STORIES.md)
 
 Meadow has fertile patches, drylands has fewer and slower-regrowing food sites, and wetlands channels travel through shallow crossings. The hare, badger, fox and beetle silhouettes represent four simulated roles. In the beginner worlds, hares inherit individual behavioral parameters. Badgers, foxes and beetles use fixed policies. The offline optimizer can fit one shared set of forager parameters between runs. [Living Worlds field guide](docs/LIVING_WORLDS.md)
 

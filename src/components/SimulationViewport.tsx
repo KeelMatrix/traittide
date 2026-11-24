@@ -3,9 +3,10 @@ import { Expand, Eye, Grid2X2, LocateFixed, Minus, Plus, Route, Tag } from 'luci
 import { CanvasRenderer, type RenderOptions } from '../rendering/CanvasRenderer';
 import { getStore, subscribeSimulation } from '../store';
 import { bindHabitatMap, type HabitatMapTools } from './habitatMapInput';
+import type { RecordedPlace } from './FieldChronicle';
 
-interface Props { selectedId: number | null; highlightedLineageId?: number | null; onSelect(id: number | null): void; follow: boolean; onFollow(value: boolean): void; editor?: HabitatMapTools }
-export function SimulationViewport({ selectedId, highlightedLineageId = null, onSelect, follow, onFollow, editor }: Props) {
+interface Props { selectedId: number | null; highlightedLineageId?: number | null; onSelect(id: number | null): void; follow: boolean; onFollow(value: boolean): void; editor?: HabitatMapTools; recordedPlace?: RecordedPlace | null }
+export function SimulationViewport({ selectedId, highlightedLineageId = null, onSelect, follow, onFollow, editor, recordedPlace }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null), hostRef = useRef<HTMLDivElement>(null), rendererRef = useRef<CanvasRenderer | null>(null);
   const redraw = useRef(() => {});
   const input = useRef<ReturnType<typeof bindHabitatMap> | null>(null);
@@ -14,7 +15,7 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
   const [options, setOptions] = useState({ trails: true, perception: false, grid: false, labels: false });
   const [fps, setFps] = useState(0), [zoom, setZoom] = useState(100);
   const latest = useRef<RenderOptions>({ ...options, selectedId, highlightedLineageId, follow });
-  latest.current = { ...options, selectedId, highlightedLineageId, follow };
+  latest.current = { ...options, selectedId, highlightedLineageId, follow, recordedPlace };
   const onSelectRef = useRef(onSelect), onFollowRef = useRef(onFollow); onSelectRef.current = onSelect; onFollowRef.current = onFollow;
   useEffect(() => {
     const canvas = canvasRef.current!, host = hostRef.current!, renderer = new CanvasRenderer(canvas); rendererRef.current = renderer;
@@ -60,6 +61,15 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
   }, []);
   useEffect(() => { input.current?.cancel(); }, [editor?.mode, editor?.size]);
   useEffect(() => { redraw.current(); }, [selectedId, highlightedLineageId, follow, options]);
+  useEffect(() => {
+    const camera = rendererRef.current?.camera;
+    if (camera && recordedPlace) {
+      camera.x = recordedPlace.x; camera.y = recordedPlace.y;
+      camera.zoom = Math.max(camera.zoom, 1.25);
+      setZoom(Math.round(camera.zoom * 100));
+    }
+    redraw.current();
+  }, [recordedPlace]);
   const zoomBy = (factor: number) => {
     const camera = rendererRef.current?.camera;
     if (!camera) return;

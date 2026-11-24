@@ -5,7 +5,7 @@ import type { ExperimentConfig, ExperimentResult } from './engine/types';
 import { compareExperimentEvidence } from './experiments/StudyVerification';
 import { parseExperiment, toCSV } from './experiments/ExperimentRunner';
 import { download, loadRuns, storeRuns } from './experiments/storage';
-import { clearError, exportResult, getStore, onBatchComplete, send, startWorker, stopWorker, useSimulation } from './store';
+import { clearError, exportResult, getStore, onBatchComplete, send, startWorker, stopWorker, suspendLiveWorld, useSimulation } from './store';
 import { ControlPanel } from './components/ControlPanel';
 import { SimulationViewport } from './components/SimulationViewport';
 import { AgentInspector } from './components/AgentInspector';
@@ -37,26 +37,36 @@ export default function App() {
   const study = useStudy();
   const [draft, setDraft] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
   const [activeConfig, setActiveConfig] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
-  const [selectedId, setSelectedId] = useState<number | null>(null), [follow, setFollow] = useState(false);
-  const [selectedLineageId, setSelectedLineageId] = useState<number | null>(null);
   const [runs, setRuns] = useState<ExperimentResult[]>(loadRuns), [showExperiments, setShowExperiments] = useState(false), [showHelp, setShowHelp] = useState(false);
   const [notice, setNotice] = useState<string | null>(null), [localError, setLocalError] = useState<string | null>(null);
   const [imported, setImported] = useState<ExperimentResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null), replayExpected = useRef<ExperimentResult | null>(null);
   const importRequest = useRef(0), runsRef = useRef(runs);
   const [unsavedRuns, setUnsavedRuns] = useState<Set<ExperimentResult>>(new Set());
-  useEffect(() => () => { ++importRequest.current; stopWorker(); }, []);
+  useEffect(() => {
+    const visibility = () => { if (document.hidden) suspendLiveWorld(); };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', suspendLiveWorld);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', suspendLiveWorld);
+      ++importRequest.current; stopWorker();
+    };
+  }, []);
   const [awaitingEpoch, setAwaitingEpoch] = useState<number | null>(null);
   const worldStarting = awaitingEpoch !== null && awaitingEpoch === epoch;
   const worlds = usePersonalWorlds(cp => {
     ++importRequest.current;
     setActiveConfig(cloneConfig(cp.initialConfig));
     setDraft(cloneConfig(cp.config));
-    setSelectedId(null); setSelectedLineageId(null); setFollow(false);
     replayExpected.current = null; setImported(null); setAwaitingEpoch(null);
     setWorkspace('worlds'); setShowSelection(false); setShowExperiments(false);
   }, setNotice, setLocalError);
-  const { confirmReplacement, fresh } = worlds;
+  const { confirmReplacement, fresh, view, changeView } = worlds;
+  const { selectedId, selectedFamilyId: selectedLineageId, follow } = view;
+  const setSelectedId = (id: number | null) => changeView({ selectedId: id });
+  const setSelectedLineageId = (id: number | null) => changeView({ selectedFamilyId: id });
+  const setFollow = (follow: boolean) => changeView({ follow });
   const library = <MyWorlds worlds={worlds.cards} activeId={worlds.active?.id ?? null} dirty={worlds.dirty} busy={worlds.busy}
     onOpen={worlds.open} onRename={worlds.rename} onDuplicate={worlds.duplicate} onExport={worlds.exportWorld}
     onDelete={worlds.remove} onImport={worlds.importWorld}/>;
@@ -125,9 +135,6 @@ export default function App() {
       else if (!send({ type: play ? 'init' : 'reset', config: clean })) return false;
       setActiveConfig(cloneConfig(clean));
       setDraft(cloneConfig(clean));
-      setSelectedId(null);
-      setSelectedLineageId(null);
-      setFollow(false);
       setLocalError(null);
       replayExpected.current = null;
       return true;
@@ -144,7 +151,7 @@ export default function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (getStore().status.editing || event.defaultPrevented) return;
-      if (event.key === 'Escape') { setSelectedId(null); setSelectedLineageId(null); setFollow(false); setShowExperiments(false); setShowHelp(false); return; }
+      if (event.key === 'Escape') { changeView({ selectedId: null, selectedFamilyId: null, follow: false }); setShowExperiments(false); setShowHelp(false); return; }
       if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.target.tagName === 'BUTTON' && event.code === 'Space'))) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (showExperiments || showHelp || (workspace === 'worlds' && showSelection)) return;
@@ -157,7 +164,7 @@ export default function App() {
       else if (event.key === '.') send({ type: 'step' });
     };
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
-  }, [activeConfig, restart, newSeed, showExperiments, showHelp, workspace, showSelection, preview.select]);
+  }, [activeConfig, restart, newSeed, showExperiments, showHelp, workspace, showSelection, preview.select, changeView]);
   async function exportData(kind: 'json' | 'csv' | 'save') {
     try { const r = await exportResult(); if (kind === 'save') saveRun(r); else download(`traittide-${r.config.seed}-${r.ticks}.${kind}`, kind === 'json' ? JSON.stringify(r, null, 2) : toCSV(r), kind === 'csv' ? 'text/csv' : 'application/json'); }
     catch (e) { setLocalError((e as Error).message); }
@@ -168,7 +175,7 @@ export default function App() {
       if (!confirmReplacement()) return;
       fresh(config.world.habitat ? BIOME_NAMES[config.world.habitat.biome] : undefined);
       ++importRequest.current;
-      setActiveConfig(cloneConfig(config)); setDraft(cloneConfig(config)); setSelectedId(null); setSelectedLineageId(null); setFollow(false); setShowExperiments(false);
+      setActiveConfig(cloneConfig(config)); setDraft(cloneConfig(config)); setShowExperiments(false);
       replayExpected.current = result ?? null;
       send({ type: 'batch', config, ticks, commands: result?.commands });
     } catch (e) { setLocalError((e as Error).message); }
@@ -215,7 +222,8 @@ export default function App() {
       showSelection ? <WorldSelection library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
         onReturn={activeConfig.world.habitat && snapshot && connection === 'ready' ? () => setShowSelection(false) : undefined}/> :
       snapshot && terrain && !worldStarting && connection === 'ready' ?
-        <LivingWorld key={epoch} library={library} worldName={worlds.active?.name ?? activeConfig.name} draftName={worlds.draftName} onNameChange={worlds.changeName} dirty={worlds.dirty}
+        <LivingWorld key={epoch} journal={view.journal} onJournalChange={journal => changeView({ journal })}
+          selectedFamilyId={selectedLineageId} onSelectFamily={setSelectedLineageId} library={library} worldName={worlds.active?.name ?? activeConfig.name} draftName={worlds.draftName} onNameChange={worlds.changeName} dirty={worlds.dirty}
           saving={worlds.busy} onSave={worlds.save} onExportWorld={() => worlds.exportWorld()} snapshot={snapshot} terrain={terrain} status={status} selectedId={selectedId} onSelect={setSelectedId}
           follow={follow} onFollow={setFollow} onChoose={() => { worlds.invalidate(); if (status.editing) void endHabitatEdit().catch(e => setLocalError(e.message)); setShowSelection(true); }} onRestart={() => startWorld(activeConfig)} onExport={() => exportData('json')}/> :
         <main className="lw-page"><p role="status">{connection === 'failed' ? 'The world stopped.' : 'Starting the selected habitat…'}</p>
@@ -229,13 +237,13 @@ export default function App() {
         {busy && <div className="batch-progress"><div style={{ width: `${(1 - status.batchRemaining / status.batchTarget) * 100}%` }}/><span>{status.batchRemaining.toLocaleString()} ticks remaining</span></div>}
       </section>
       {metrics ? <><div className="metric-strip"><div><span><Users size={14}/> Total population</span><strong data-testid="population">{metrics.population.toLocaleString()}<small className={metrics.population >= activeConfig.agents.population ? 'positive' : 'negative'}>{metrics.population - activeConfig.agents.population >= 0 ? '+' : ''}{metrics.population - activeConfig.agents.population}</small></strong><p>agents in the ecosystem</p></div><div><span><Zap size={14}/> Mean energy</span><strong>{metrics.averageEnergy.toFixed(1)}<small>u</small></strong><p>median {metrics.medianEnergy.toFixed(1)} units</p></div><div><span><Leaf size={14}/> Resource reserve</span><strong>{Math.round(metrics.totalFoodEnergy).toLocaleString()}<small>u</small></strong><p>{metrics.availableFood} active food sources</p></div><div><span><Activity size={14}/> Life cycles</span><strong><span className="positive">+{metrics.births}</span><em>/</em><span className="negative">−{metrics.deaths}</span></strong><p>births & deaths this run</p></div></div><MetricsDashboard metrics={metrics} history={snapshot!.history}/></> : <div className="loading-state"><Activity size={20}/> Initializing seeded world…</div>}
-      {snapshot?.genetics && snapshot.geneticsResearch && <LineageObservatory key={epoch} snapshot={snapshot} selectedLineageId={selectedLineageId} selectedAgentId={selectedId} onLineage={id => { setSelectedLineageId(id); setSelectedId(null); setFollow(false); }} onInspect={setSelectedId} onExport={() => exportData('json')} onFreeze={agent => {
+      {snapshot?.genetics && snapshot.geneticsResearch && <LineageObservatory familyBookmarks={view.journal.families} key={epoch} snapshot={snapshot} selectedLineageId={selectedLineageId} selectedAgentId={selectedId} onLineage={id => changeView({ selectedFamilyId: id, selectedId: null, follow: false })} onInspect={setSelectedId} onExport={() => exportData('json')} onFreeze={agent => {
         try { const config = freezeAgentStrategy(snapshot.config, agent); download(`traittide-agent-${agent.id}-lineage-${agent.lineageId}.json`, JSON.stringify(config, null, 2)); setNotice(`Agent #${agent.id} strategy exported as a fixed evolved-forager configuration.`); }
         catch (e) { setLocalError((e as Error).message); }
       }}/ >}
       <div className="research-strip"><BookOpen size={16}/><p><strong>Follow the evidence.</strong> Change a condition. Save a run. Compare what survives.</p><button onClick={() => setShowExperiments(true)}>Open notebook <ArrowUpRight size={15}/></button></div>
       </div>
-      {metrics && <AgentInspector agent={snapshot!.agents.find(a => a.id === selectedId)} selectedId={selectedId} metrics={metrics} agents={snapshot!.agents} onSelect={setSelectedId} follow={follow} onFollow={() => setFollow(v => !v)}/>}
+      {metrics && <AgentInspector chronicle={snapshot!.chronicle} observedName={view.journal.creatures.find(row => row.id === selectedId)?.name} onFamily={setSelectedLineageId} agent={snapshot!.agents.find(a => a.id === selectedId)} selectedId={selectedId} metrics={metrics} agents={snapshot!.agents} onSelect={setSelectedId} follow={follow} onFollow={() => setFollow(!follow)}/>}
     </main>
     <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed Δt {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
     </>}

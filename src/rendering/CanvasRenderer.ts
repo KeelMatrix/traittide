@@ -16,6 +16,7 @@ export interface RenderOptions {
   batchRunning?: boolean;
   terrain?: GeneratedTerrain | null;
   reducedMotion?: boolean;
+  recordedPlace?: Vec2 | null;
   brush?: { cells: readonly number[]; rejected: boolean };
 }
 
@@ -150,6 +151,16 @@ export class CanvasRenderer {
         this.landscape = { terrain: options.terrain, revision, sheet: paintTerrain(options.terrain, []) };
       }
       ctx.drawImage(this.landscape.sheet, 0, 0, width, height);
+      const weather = snapshot.environment;
+      if (weather.dryRegion && weather.dryStage !== 'none') {
+        const rx = weather.dryRegion.endsWith('east') ? width / 2 : 0;
+        const ry = weather.dryRegion.startsWith('south') ? height / 2 : 0;
+        ctx.fillStyle = weather.dryStage === 'peak' ? '#b5672c38' : weather.dryStage === 'onset' ? '#b5873830' : '#79a7a432';
+        ctx.fillRect(rx, ry, width / 2, height / 2);
+        ctx.strokeStyle = weather.dryStage === 'recovery' ? '#447065' : '#926137';
+        ctx.lineWidth = 1 / camera.zoom;
+        ctx.strokeRect(rx, ry, width / 2, height / 2);
+      }
       for (const rock of snapshot.obstacles) if (this.visible(rock.x, rock.y, rock.radius + 3)) drawStone(ctx, rock, options.terrain.seed);
       if (options.grid) this.drawTexture(width, height, true);
       for (const food of snapshot.food) if (this.visible(food.x, food.y)) drawBerrySprig(ctx, food);
@@ -163,6 +174,13 @@ export class CanvasRenderer {
     this.drawAgents(snapshot, options.highlightedLineageId ?? null, options);
     if (options.terrain) drawWorldEvents(ctx, snapshot, camera.zoom, Boolean(options.reducedMotion));
     if (selected) this.drawSelection(selected);
+    if (options.recordedPlace) {
+      const { x, y } = options.recordedPlace, r = 8 / camera.zoom;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+      ctx.strokeStyle = '#f6ebc9'; ctx.lineWidth = 4 / camera.zoom; ctx.stroke();
+      ctx.strokeStyle = '#704338'; ctx.lineWidth = 2 / camera.zoom; ctx.stroke();
+    }
     if (options.labels) this.drawLabels(snapshot);
     if (options.brush && options.terrain) {
       const { cols, rows } = options.terrain;

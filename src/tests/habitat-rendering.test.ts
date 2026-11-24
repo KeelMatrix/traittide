@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LocalObservation } from '../components/HabitatCreator';
 import { Simulation } from '../engine/Simulation';
+import { environmentAtTick, regionAt } from '../engine/Environment';
 import { livingWorldConfig } from '../experiments/livingWorld';
 import { CanvasRenderer } from '../rendering/CanvasRenderer';
 import { pigment } from '../rendering/HabitatArt';
@@ -26,6 +27,28 @@ function surface() {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('habitat illustrations', () => {
+  it('shades the recorded dry quarter and removes the shade when it recovers without repainting terrain', () => {
+    const sheets = vi.fn(surface);
+    vi.stubGlobal('document', { createElement: sheets }); vi.stubGlobal('Path2D', class {});
+    const sim = new Simulation(livingWorldConfig('wetlands', 11));
+    const terrain = sim.world.terrain!, state = sim.checkpoint(), canvas = surface();
+    const ctx = canvas.getContext('2d')!, areas: number[][] = [];
+    ctx.fillRect = (x, y, w, h) => { if (w === terrain.width / 2 && h === terrain.height / 2) areas.push([x, y]); };
+    const renderer = new CanvasRenderer(canvas), snapshot = sim.snapshot();
+    renderer.resize(700, 420, 1); renderer.fit(snapshot);
+    const options = { terrain, trails: false, perception: false, grid: false, labels: false, selectedId: null, follow: false, paused: true };
+    for (const tick of [119, 120, 150, 240, 300]) {
+      const environment = environmentAtTick(sim.config, tick);
+      areas.length = 0;
+      renderer.render({ ...snapshot, tick, environment }, options);
+      if (environment.dryRegion) {
+        expect(areas).toHaveLength(1);
+        expect(regionAt({ x: areas[0][0] + 1, y: areas[0][1] + 1 }, terrain.width, terrain.height)).toBe(environment.dryRegion);
+      } else expect(areas).toHaveLength(0);
+    }
+    expect(sheets).toHaveBeenCalledOnce();
+    expect(sim.checkpoint()).toEqual(state);
+  });
   it('uses the same pigment for each cosmetic seed and index regardless of draw order', () => {
     const samples = [3, 7, 91, 999].map(i => pigment(0xffffffff, i));
     expect([999, 91, 7, 3].map(i => pigment(0xffffffff, i))).toEqual([...samples].reverse());
