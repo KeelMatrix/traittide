@@ -1,0 +1,16 @@
+.rescue-shelf-group { margin-block: 1.25rem; }
+.rescue-shelf-group h3,.rescue-shelf-group h4 { margin: 0; }
+.rescue-shelf-group h4 { font-size: 1rem; }
+.rescue-shelf-group h3 small { color: var(--muted-ink); font-size: .8em; }
+.rescue-manager { box-sizing: border-box; color: var(--ink); background: #faf8f1; border: 1px solid var(--edge); border-radius: 14px; padding: clamp(14px,3vw,28px); width: min(680px,calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.rescue-manager::backdrop { background: rgb(23 34 27 / 55%); }
+.rescue-manager header,.rescue-manager footer { display: flex; gap: .75rem; justify-content: space-between; align-items: start; flex-wrap: wrap; }
+.rescue-manager header h2,.rescue-manager header p,.rescue-record-preview p { margin: 0 0 .5rem; }
+.rescue-manager .rescue-shelf { margin-block: 1rem; }
+.rescue-manager footer { position: sticky; bottom: -1px; background: #faf8f1; padding-block: .65rem; }
+.rescue-record-preview { padding: .8rem 1rem; background: #ebefe5; border-radius: 8px; }
+.rescue-record-preview h3 { margin: 0 0 .4rem; }
+.rescue-record-preview ul { padding-left: 1.25rem; }
+.rescue-recovery { border: 1px solid var(--edge); padding: .75rem 1rem; margin-bottom: 1rem; border-radius: 8px; }
+.rescue-recovery p { margin: 0 0 .45rem; }
+.rescue-author details input { max-width: 9rem; }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { verifyChallenge, type ChallengeEvidence } from '../src/challenges/Challenge';
+import { createChallenge, verifyChallenge, type ChallengeEvidence } from '../src/challenges/Challenge';
 import { createScenario } from '../src/challenges/scenarios';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -26,6 +26,12 @@ async function exportAttempt(page: Page) {
   const evidence: ChallengeEvidence = JSON.parse(await readFile((await file.path())!, 'utf8'));
   expect(verifyChallenge(evidence).matched).toBe(true);
   return evidence;
+}
+
+async function plant(page:Page) {
+  await button(page,'Plant food').click();
+  await page.getByText('Choose a cell by number',{exact:true}).click();
+  await button(page,'Apply to cell').click();
 }
 
 // Read the committed transaction independently of any in-memory component state.
@@ -107,10 +113,8 @@ test('a stale rescue tab cannot replace the other tab’s checkpoint or debit', 
   await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
   const latest = await storedAttempt(page);
   expect(latest.revision).toBe(2);
-  await stale.getByLabel('Column',{exact:true}).fill('3');
-  await stale.getByLabel('Row',{exact:true}).fill('7');
-  await button(stale,'Apply to cell').click();
-  await expect(stale.getByTestId('rescue-budget')).toContainText('2 / 4');
+  await plant(stale);
+  await expect(stale.getByText('Unsaved attempt',{exact:true})).toBeVisible();
   await button(stale,'Save attempt').click();
   await expect(stale.getByRole('alert')).toContainText(/changed in another tab/i);
   await expect(stale.getByText('Unsaved attempt',{exact:true})).toBeVisible();
@@ -144,7 +148,7 @@ test('unavailable rescue storage leaves a playable unsaved attempt and verified 
   expect(errors).toEqual([]);
 });
 
-test('a full rescue shelf keeps all twelve entries until an explicit deletion frees a slot', async ({ page, context }) => {
+test('a full rescue shelf recovers in one tab and reopens the same paid attempt', async ({ page, context }) => {
   const errors: string[] = [];
   watch(page, errors);
   await page.goto('./');
@@ -153,8 +157,10 @@ test('a full rescue shelf keeps all twelve entries until an explicit deletion fr
   await expect(page.getByText('No saved challenges or attempts yet.')).toBeVisible();
   // Seed the boundary with small, valid frozen files. The thirteenth write,
   // explicit deletion and retry all use the production shelf controls.
-  const records = Array.from({ length: 12 }, (_, seed) => {
-    const definition = createScenario('meadow-refuge', seed);
+  const base=createScenario('meadow-refuge');
+  const records = Array.from({ length: 12 }, (_, i) => {
+    const definition = createChallenge(base.start,{title:'Field plot '+i,description:base.description,
+      duration:base.duration,completion:base.completion,requiredPhase:base.requiredPhase,objectives:base.objectives,costs:base.costs,budget:base.budget+i});
     const json = JSON.stringify(definition);
     return { id: 'definition/' + definition.id, revision: 1, bytes: Buffer.byteLength(json), json };
   });
@@ -171,28 +177,44 @@ test('a full rescue shelf keeps all twelve entries until an explicit deletion fr
   }), records);
   const meadow = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Meadow refuge', exact: true }) });
   await meadow.getByRole('button', { name: 'Start challenge' }).click();
+  await plant(page);
+  await button(page,'Step').click();
+  const before=await exportAttempt(page);
+  expect(before.commands).toHaveLength(1);
+  expect(before.progress).toMatchObject({status:'active',elapsed:1,spent:base.costs.plant});
+  const activeWorker=page.workers().find(w=>w.url().includes('ChallengeWorker'));
+  expect(activeWorker).toBeDefined();
   await button(page, 'Save attempt').click();
   await expect(page.getByRole('alert')).toContainText('Shelf limit reached');
   await expect(page.getByText('Unsaved attempt', { exact: true })).toBeVisible();
-  expect((await exportAttempt(page)).progress.status).toBe('active');
-
-  const manager = await context.newPage();
-  watch(manager, errors);
-  await manager.goto('./');
-  await button(manager, 'Try a challenge').click();
-  await button(manager, 'Challenge shelf').click();
-  const shelf = manager.getByRole('region', { name: 'Challenge shelf' });
+  await expect(button(page,'Manage saved records')).toBeFocused();
+  await button(page,'Manage saved records').press('Enter');
+  const manager=page.getByRole('dialog',{name:'Manage saved records'});
+  const shelf = manager.getByRole('region', { name: 'Saved records' });
   await expect(shelf.getByRole('article')).toHaveCount(12);
-  for (let seed = 0; seed < 12; seed++) {
-    await expect(shelf.getByRole('heading', { name: 'Meadow refuge · seed ' + seed, exact: true })).toBeVisible();
-  }
-  await button(manager, 'Delete Meadow refuge · seed 0').click();
+  const selected=shelf.getByRole('article',{name:'Field plot 0',exact:true});
+  await selected.getByRole('button',{name:'Inspect record'}).click();
+  await expect(manager.getByRole('region',{name:'Field plot 0'})).toContainText('Starting world');
+  const download=page.waitForEvent('download');
+  await selected.getByRole('button',{name:'Export Field plot 0'}).click();
+  const old=await download;
+  expect(JSON.parse(await readFile((await old.path())!,'utf8'))).toEqual(JSON.parse(records[0].json));
+  await selected.getByRole('button',{name:'Delete Field plot 0'}).click();
   await expect(shelf.getByRole('article')).toHaveCount(11);
-  await button(page, 'Save attempt').click();
+  await expect(manager.getByRole('button',{name:'Retry saving this attempt'})).toBeFocused();
+  expect(context.pages()).toHaveLength(1);
+  expect(page.workers()).toContain(activeWorker);
+  await manager.getByRole('button',{name:'Retry saving this attempt'}).click();
   await expect(page.getByText('Saved in this browser', { exact: true })).toBeVisible();
-  await button(manager, 'Refresh shelf').click();
-  await expect(shelf.getByRole('article')).toHaveCount(12);
-  await expect(shelf.getByRole('button', { name: 'Continue attempt' })).toHaveCount(1);
-  await expect(shelf.getByRole('heading', { name: 'Meadow refuge · seed 0', exact: true })).toHaveCount(0);
+  expect(page.workers()).toContain(activeWorker);
+  expect(await exportAttempt(page)).toEqual(before);
+  await page.reload();
+  await button(page,'Try a challenge').click();
+  await button(page,'Challenge shelf').click();
+  const savedShelf=page.getByRole('region',{name:'Challenge shelf'});
+  await expect(savedShelf.getByRole('article')).toHaveCount(12);
+  await expect(savedShelf.getByRole('heading',{name:'Field plot 0',exact:true})).toHaveCount(0);
+  await savedShelf.getByRole('button',{name:'Continue attempt'}).click();
+  expect(await exportAttempt(page)).toEqual(before);
   expect(errors).toEqual([]);
 });

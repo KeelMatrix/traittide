@@ -1,15 +1,15 @@
 import { recordTransaction } from '../experiments/browserRecords';
 import { MAX_CHALLENGE_BYTES, comparableChallenges, parseChallengeFile, type ChallengeDefinition, type ChallengeEvidence } from './Challenge';
+import { metricNames } from './labels';
+import { RESCUE_DB as DB, RESCUE_TABLE as TABLE } from './returning';
 
 export type ShelfFile = ChallengeDefinition | ChallengeEvidence;
 export const SHELF_LIMIT = 12;
 export const SHELF_BYTES = 48 * 1024 * 1024;
-const DB = 'traittide-rescue-v1';
-const TABLE = 'records';
 
 export interface ShelfCard {
   id: string; revision: number; title: string; kind: 'Definition' | 'Attempt' | 'Result';
-  status: string; elapsed: number; definitionId: string; issue?: string;
+  status: string; elapsed: number; definitionId: string; objective: string; remaining: number; issue?: string;
 }
 interface Stored { id: string; revision: number; bytes: number; json: string }
 export function fileKey(file: ShelfFile): string {
@@ -17,9 +17,12 @@ export function fileKey(file: ShelfFile): string {
 }
 export function cardFor(file: ShelfFile, revision: number): ShelfCard {
   const id = fileKey(file);
-  if (file.format === 'traittide-challenge') return { id, revision, title: file.title, kind: 'Definition', status: 'ready', elapsed: 0, definitionId: file.id };
+  const definition = file.format === 'traittide-challenge' ? file : file.definition;
+  const goal = definition.objectives[0];
+  const objective = metricNames[goal.metric] + ' · goal ' + goal.min;
+  if (file.format === 'traittide-challenge') return { id, revision, title: file.title, kind: 'Definition', status: 'ready', elapsed: 0, definitionId: file.id, objective, remaining:file.budget };
   return { id, revision, title: file.definition.title, kind: file.format === 'traittide-attempt' ? 'Attempt' : 'Result',
-    status: file.progress.status, elapsed: file.progress.elapsed, definitionId: file.definition.id };
+    status: file.progress.status, elapsed: file.progress.elapsed, definitionId: file.definition.id, objective, remaining:file.progress.remaining };
 }
 export function encodedFile(file: ShelfFile): string {
   const json = JSON.stringify(file);
@@ -43,7 +46,7 @@ export function listShelf(): Promise<ShelfCard[]> {
       if (cards.length >= SHELF_LIMIT) return fail(new Error('Challenge shelf exceeds its record limit.'));
       try { cards.push(cardFor(decode(c.value), c.value.revision)); }
       catch (e) { cards.push({ id: String(c.primaryKey), revision: Number.isSafeInteger(c.value?.revision) ? c.value.revision : -1,
-        title: 'Unreadable entry', kind: 'Attempt', elapsed: 0, definitionId: '', status: 'incompatible', issue: e instanceof Error ? e.message : 'Invalid record.' }); }
+        title: 'Unreadable entry', kind: 'Attempt', elapsed: 0, definitionId: '', objective:'', remaining:0, status: 'incompatible', issue: e instanceof Error ? e.message : 'Invalid record.' }); }
       c.continue();
     };
   });
@@ -100,6 +103,20 @@ export function deleteShelf(card: ShelfCard): Promise<void> {
       if (!row || (Number.isSafeInteger(row.revision) ? row.revision : -1) !== card.revision) return fail(conflict());
       store.delete(card.id);
       done();
+    };
+  });
+}
+
+/** Preserve the selected revision's actual text, even when its schema is unreadable. */
+export function exportShelfText(card: ShelfCard): Promise<string> {
+  return recordTransaction(DB,TABLE,'attempt','readonly',(store,done,fail)=>{
+    const request = store.get(card.id);
+    request.onsuccess = () => {
+      const row = request.result;
+      if (!row || (Number.isSafeInteger(row.revision) ? row.revision : -1) !== card.revision) return fail(conflict());
+      if (typeof row.json !== 'string' || row.json.length > MAX_CHALLENGE_BYTES || new Blob([row.json]).size > MAX_CHALLENGE_BYTES)
+        return fail(new Error('This record has no exportable text within the 12 MiB limit.'));
+      done(row.json);
     };
   });
 }

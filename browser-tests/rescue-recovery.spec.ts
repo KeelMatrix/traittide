@@ -55,8 +55,10 @@ test('worker failure preserves the last accepted rescue intervention for export 
   });
   await openMeadow(page);await btn(page,'Save attempt').click();
   await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
+  await btn(page,'Plant food').click();
+  await page.getByText('Choose a cell by number',{exact:true}).click();
   await btn(page,'Apply to cell').click();
-  await expect(page.getByTestId('rescue-budget')).toContainText('2');
+  await expect(page.getByText('Unsaved attempt',{exact:true})).toBeVisible();
   await page.evaluate(()=>(window as unknown as { stopRescue:()=>void }).stopRescue());
   await expect(page.getByRole('alert')).toContainText(/captured|stopped|interrupted/i);
   const last=await exported(page);
@@ -65,7 +67,11 @@ test('worker failure preserves the last accepted rescue intervention for export 
   await btn(page,'Recover last capture').click();
   await expect(page.getByRole('status')).toContainText('Recovered captured world tick '+last.progress.tick);
   await expect(page.getByText('Unsaved attempt',{exact:true})).toBeVisible();
-  await btn(page,'Run').click();
-  await expect(page.getByRole('heading',{name:'Rescue succeeded'})).toBeVisible();
+  await btn(page,'Step').click();
+  await expect(page.getByTestId('rescue-elapsed')).toHaveText('1');
+  await btn(page,'Save attempt').click();
   await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
+  const recovered=await exported(page);
+  expect(recovered.progress.spent).toBe(last.progress.spent);
+  expect(recovered.commands).toEqual(last.commands);
 });
