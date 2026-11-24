@@ -1,6 +1,7 @@
 import { validateCheckpoint, type WorldCheckpoint } from '../engine/Checkpoint';
 import { Simulation } from '../engine/Simulation';
 import { validateHabitatEdit, type HabitatEdit } from '../engine/HabitatEdit';
+import type { World } from '../engine/World';
 import { cellAt, type GeneratedTerrain } from '../engine/Terrain';
 import {
   CHALLENGE_METRICS, MAX_CHALLENGE_BYTES, MAX_CHALLENGE_COMMANDS, canonical, checkBytes, countCrossings,
@@ -41,8 +42,8 @@ function validateAction(input: unknown, cells: number): ChallengeAction {
 }
 // A measured brush accepts only cells changed by that operation. The engine
 // validates the full geometry and capacity after the budget/no-op preflight.
-function checkBrush(sim: Simulation, edit: HabitatEdit) {
-  const terrain = sim.world.terrain!;
+export function checkChallengeBrush(world: Pick<World, 'terrain' | 'food' | 'obstacles'>, edit: HabitatEdit) {
+  const terrain = world.terrain!;
   const {tool,cells} = edit;
   let unchanged = false;
   if (tool === 'ground' || tool === 'water' || tool === 'crossing') {
@@ -52,11 +53,14 @@ function checkBrush(sim: Simulation, edit: HabitatEdit) {
     const marked = new Set(terrain.sanctuary);
     unchanged = cells.some(i => marked.has(i) === (tool === 'sanctuary'));
   } else if (tool === 'remove-plant' || tool === 'remove-rock') {
-    const objects = tool === 'remove-plant' ? sim.world.food : sim.world.obstacles;
+    const objects = tool === 'remove-plant' ? world.food : world.obstacles;
     const occupied = new Set(objects.map(p => cellAt(terrain,p.x,p.y)));
     unchanged = cells.some(i => !occupied.has(i));
   }
   requireValue(!unchanged,'Every selected cell must change. Choose a smaller brush or different cells.');
+}
+export function interventionCost(unit: number, action: ChallengeAction) {
+  return unit * (action.tool === 'regeneration' ? 1 : action.cells.length);
 }
 export class ChallengeSession {
   readonly definition: ChallengeDefinition;
@@ -133,13 +137,13 @@ export class ChallengeSession {
     const action = validateAction(input,sim.world.terrain!.cells.length);
     const unit = this.definition.costs[action.tool];
     requireValue(unit !== undefined,'This tool is unavailable under this challenge’s rules.');
-    const cost = unit * (action.tool === 'regeneration' ? 1 : action.cells.length);
+    const cost = interventionCost(unit, action);
     requireValue(this.spent + cost <= this.definition.budget,'Insufficient intervention budget.');
     if (action.tool === 'regeneration') {
       requireValue(action.value !== sim.config.resources.regeneration,'Regrowth already has that value.');
       sim.applyEnvironment({ regeneration:action.value });
     } else {
-      checkBrush(sim,action);
+      checkChallengeBrush(sim.world,action);
       sim.applyHabitat(action);
     }
     this.spent += cost;

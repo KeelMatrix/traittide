@@ -71,6 +71,7 @@ scope.onmessage = ({ data }) => {
         scope.postMessage({ type: 'capture', requestId, evidence: session.evidence() });
         return;
       case 'intervene':
+        if (!clock.paused) throw new Error('Pause the world before applying an intervention.');
         session.intervene(data.action);
         revision++;
         break;

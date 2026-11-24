@@ -16,6 +16,7 @@ export interface RenderOptions {
   batchRunning?: boolean;
   terrain?: GeneratedTerrain | null;
   reducedMotion?: boolean;
+  markEdiblePlants?: boolean;
   recordedPlace?: Vec2 | null;
   brush?: { cells: readonly number[]; rejected: boolean };
 }
@@ -163,7 +164,20 @@ export class CanvasRenderer {
       }
       for (const rock of snapshot.obstacles) if (this.visible(rock.x, rock.y, rock.radius + 3)) drawStone(ctx, rock, options.terrain.seed);
       if (options.grid) this.drawTexture(width, height, true);
-      for (const food of snapshot.food) if (this.visible(food.x, food.y)) drawBerrySprig(ctx, food);
+      for (const food of snapshot.food) {
+        if (!this.visible(food.x, food.y, 10)) continue;
+        if (options.markEdiblePlants) {
+          ctx.beginPath();
+          ctx.arc(food.x, food.y, 8, 0, TAU);
+          ctx.strokeStyle = '#fff6cf';
+          ctx.lineWidth = 3 / camera.zoom;
+          ctx.stroke();
+          ctx.strokeStyle = '#644332';
+          ctx.lineWidth = 1.2 / camera.zoom;
+          ctx.stroke();
+        }
+        drawBerrySprig(ctx, food);
+      }
     } else {
       this.drawTexture(width, height, options.grid);
       this.drawFood(snapshot);

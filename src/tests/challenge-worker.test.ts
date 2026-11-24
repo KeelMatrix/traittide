@@ -28,6 +28,7 @@ it('schedules only active ticks and keeps playback and unsupported shortcuts out
   expect(vi.getTimerCount()).toBe(0);
   send({ type:'speed',speed:5 });
   send({ type:'play' });
+  expect(send({ type:'intervene', action:{tool:'plant',cells:[0]} })).toMatchObject({type:'error', message:'Pause the world before applying an intervention.'});
   vi.advanceTimersByTime(120);
   send({ type:'pause' });
   const pause = send({type:'capture'});

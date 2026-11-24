@@ -10,6 +10,7 @@ export interface HabitatMapTools {
   onApply(cells: number[]): void;
   onReject(message: string): void;
   onCursor(cell: number | null): void;
+  onStroke?(cells: readonly number[]): void;
   onExit(): void;
 }
 
@@ -41,13 +42,16 @@ export function bindHabitatMap(canvas: HTMLCanvasElement, camera: Camera, callba
     setCursor(cell);
     if (!drag || callbacks.tools()?.mode !== 'brush' || drag.rejected) return;
     if (cell === null) { drag.lastCell = null; return; }
+    const count = drag.cells.size;
     drag.rejected = !extendStroke(drag.cells, grid, drag.lastCell ?? cell, cell, callbacks.tools()!.size, MAX_BRUSH_CELLS);
     drag.lastCell = cell;
+    if (drag.cells.size !== count) callbacks.tools()?.onStroke?.([...drag.cells]);
     callbacks.invalidate();
   };
   const cancel = () => {
     const capture = drag?.id;
     drag = null;
+    if (capture !== undefined) callbacks.tools()?.onStroke?.([]);
     if (capture !== undefined && canvas.hasPointerCapture(capture)) canvas.releasePointerCapture(capture);
     callbacks.invalidate();
   };
@@ -148,6 +152,7 @@ export function bindHabitatMap(canvas: HTMLCanvasElement, camera: Camera, callba
   canvas.addEventListener('keydown', keys);
   canvas.addEventListener('wheel', wheel, { passive: false });
   return {
+    setTarget(cell: number | null) { if (!drag) cursor = cell; },
     brush() {
       const tools = callbacks.tools(), grid = callbacks.terrain();
       if (!tools || tools.mode === 'pan' || !grid) return undefined;

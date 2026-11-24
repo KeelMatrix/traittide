@@ -46,6 +46,7 @@ class WorkerPort {
 
 const idle = () => ({
   snapshot: null as ChallengeFrame['snapshot'] | null, terrain: null as NonNullable<ChallengeFrame['terrain']> | null,
+  attemptId: null as string | null, commands: [] as ChallengeEvidence['commands'],
   progress: null as ChallengeFrame['progress'] | null, paused: true, speed: 1, revision: 0, failed: false, error: null as string | null,
 });
 
@@ -81,7 +82,7 @@ export class ChallengeBridge {
       const reply = await port.request(command);
       if (port !== this.opening || !first?.terrain || reply.type !== 'capture') throw new Error('Challenge opening was superseded or incomplete.');
       this.current?.close(); this.current = port; this.fallback = reply.evidence;
-      this.update({ ...first, terrain: first.terrain, failed: false, error: null });
+      this.update({ ...first, terrain: first.terrain, attemptId: reply.evidence.attemptId, commands: reply.evidence.commands, failed: false, error: null });
     } catch (reason) {
       port.close(); throw reason;
     } finally { if (this.opening === port) this.opening = undefined; }
@@ -93,7 +94,11 @@ export class ChallengeBridge {
     const port = this.current;
     const reply = await port.request(command);
     if (port !== this.current) throw new Error('Attempt changed during action.');
-    if (reply.type === 'capture') { this.fallback = reply.evidence; return; }
+    if (reply.type === 'capture') {
+      this.fallback = reply.evidence;
+      this.update({ commands: reply.evidence.commands });
+      return;
+    }
     if (reply.type !== 'ack') throw new Error('Unexpected challenge acknowledgement.');
   }
   play = () => this.action({ type: 'play' });
