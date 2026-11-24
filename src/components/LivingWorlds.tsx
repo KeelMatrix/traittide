@@ -76,11 +76,12 @@ type Preview = ReturnType<typeof useWorldPreview>;
 interface SelectionProps {
   preview: Preview;
   onStart(config: ExperimentConfig): void;
+  onChallenge?(): void;
   hasActive: boolean;
   onReturn?: () => void;
   library: ReactNode;
 }
-export function WorldSelection({ preview, onStart, hasActive, onReturn, library }: SelectionProps) {
+export function WorldSelection({ preview, onStart, hasActive, onReturn, onChallenge, library }: SelectionProps) {
   const { selection: { biome, seed, mode, community }, select, cancel, outcome } = preview;
   const [seedText, setSeedText] = useState(String(seed));
   const [seedError, setSeedError] = useState('');
@@ -111,7 +112,8 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, library 
   }
   const ready = outcome.kind === 'ready' ? outcome.data : null;
   return <main className="lw-page">
-    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Create a habitat from a seed, or continue a saved ecosystem in My Worlds.</p></div>
+    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Explore a habitat at your own pace, continue a saved world, or try an ecosystem rescue.</p></div>
+      {onChallenge && <button className="lw-secondary" data-challenge-entry onClick={onChallenge}><Sprout size={16}/> Try a challenge</button>}
       {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
     </div>
     {library}
@@ -196,12 +198,12 @@ function SelectedCreature({ agent, snapshot, journal, onJournalChange, onFamily,
 interface LiveProps {
   snapshot: SimulationSnapshot; terrain: GeneratedTerrain; status: WorkerStatus;
   selectedId: number | null; onSelect(id: number | null): void; follow: boolean; onFollow(follow: boolean): void;
-  onChoose(): void; onRestart(): void; onExport(): void;
+  onChoose(): void; onRestart(): void; onExport(): void; onAuthorChallenge?(): void;
   library: ReactNode; worldName: string; draftName: string; onNameChange(name: string): void; dirty: boolean; saving: boolean;
   onSave(name: string): void; onExportWorld(): void;
   journal: WorldJournal; onJournalChange(value: WorldJournal): void; selectedFamilyId: number | null; onSelectFamily(id: number | null): void;
 }
-export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, follow, onFollow, onChoose, onRestart, onExport, library, worldName, draftName, onNameChange, dirty, saving, onSave, onExportWorld, journal, onJournalChange, selectedFamilyId, onSelectFamily }: LiveProps) {
+export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, follow, onFollow, onChoose, onRestart, onExport, onAuthorChallenge, library, worldName, draftName, onNameChange, dirty, saving, onSave, onExportWorld, journal, onJournalChange, selectedFamilyId, onSelectFamily }: LiveProps) {
   const { metrics } = snapshot;
   const [place, setPlace] = useState<RecordedPlace | null>(null);
   const map = useRef<HTMLElement>(null), family = useRef<HTMLDivElement>(null), observer = useRef<HTMLDivElement>(null);
@@ -243,6 +245,7 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
       <button className="lw-secondary" onClick={onChoose}><Map size={15}/> Choose another world</button>
     </div>
     {library}
+    {onAuthorChallenge && <button className="lw-link create-challenge-link" data-challenge-entry onClick={onAuthorChallenge}>Create challenge from this world <ArrowRight size={14}/></button>}
     <ObservationGuide/>
     <div className="lw-layout"><section className="lw-map-card lw-live-map" ref={map} tabIndex={-1} aria-label="Living habitat">
       <div className="lw-map-toolbar"><button ref={editButton} className="lw-secondary" disabled={editor.busy} aria-pressed={!!status.editing} onClick={status.editing ? editor.leave : editor.enter}>

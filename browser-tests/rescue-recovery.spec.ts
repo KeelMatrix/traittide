@@ -1,0 +1,71 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { parseChallengeFile, verifyChallenge } from '../src/challenges/Challenge';
+
+const btn=(page:Page,name:string)=>page.getByRole('button',{name,exact:true});
+async function openMeadow(page:Page) {
+  await page.goto('./');
+  await btn(page,'Try a challenge').click();
+  await page.getByRole('article',{name:'Meadow refuge'}).getByRole('button',{name:'Start challenge'}).click();
+  await expect(page.getByRole('application',{name:'Rescue habitat map'})).toBeVisible();
+}
+async function exported(page:Page) {
+  const pending=page.waitForEvent('download');
+  await btn(page,'Export attempt').click();
+  const file=await pending;
+  const data=parseChallengeFile(await readFile((await file.path())!,'utf8'));
+  if(data.format!=='traittide-attempt')throw new Error('Expected a resumable attempt');
+  return data;
+}
+test('an unreadable rescue shelf entry cannot be overwritten by a measured attempt',async({page})=>{
+  await openMeadow(page);await btn(page,'Save attempt').click();
+  await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
+  const mutate=async(value:string|null)=>page.evaluate(replacement=>new Promise<string>((resolve,reject)=>{
+    const req=indexedDB.open('traittide-rescue-v1',1);
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{
+      const db=req.result,tx=db.transaction('records',replacement===null?'readonly':'readwrite');
+      const store=tx.objectStore('records'),read=store.getAll();let stored='';
+      read.onsuccess=()=>{const row=read.result[0];stored=replacement??row.json;if(replacement!==null)store.put({...row,json:replacement});};
+      tx.oncomplete=()=>{db.close();resolve(stored);};tx.onabort=()=>{db.close();reject(tx.error);};
+    };
+  }),value);
+  await mutate('unreadable');
+  await btn(page,'Step').click();await btn(page,'Save attempt').click();
+  await expect(page.getByRole('alert')).toContainText(/damaged|invalid/i);
+  expect((await exported(page)).progress.elapsed).toBe(1);
+  expect(await mutate(null)).toBe('unreadable');
+  await expect(page.getByText('Unsaved attempt',{exact:true})).toBeVisible();
+});
+
+test('worker failure preserves the last accepted rescue intervention for export and recovery',async({page})=>{
+  await page.addInitScript(()=>{
+    const Original=window.Worker;
+    window.Worker=class extends Original{
+      constructor(url:URL|string,options?:WorkerOptions){
+        super(url,options);
+        if(String(url).includes('ChallengeWorker')){
+          (window as unknown as { stopRescue:()=>void }).stopRescue=()=>{
+            this.terminate();
+            this.dispatchEvent(new ErrorEvent('error',{message:'Challenge worker interrupted by test'}));
+          };
+        }
+      }
+    };
+  });
+  await openMeadow(page);await btn(page,'Save attempt').click();
+  await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
+  await btn(page,'Apply to cell').click();
+  await expect(page.getByTestId('rescue-budget')).toContainText('2');
+  await page.evaluate(()=>(window as unknown as { stopRescue:()=>void }).stopRescue());
+  await expect(page.getByRole('alert')).toContainText(/captured|stopped|interrupted/i);
+  const last=await exported(page);
+  expect(last.progress.spent).toBe(2);expect(last.commands).toHaveLength(1);
+  expect(verifyChallenge(last).matched).toBe(true);
+  await btn(page,'Recover last capture').click();
+  await expect(page.getByRole('status')).toContainText('Recovered captured world tick '+last.progress.tick);
+  await expect(page.getByText('Unsaved attempt',{exact:true})).toBeVisible();
+  await btn(page,'Run').click();
+  await expect(page.getByRole('heading',{name:'Rescue succeeded'})).toBeVisible();
+  await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
+});

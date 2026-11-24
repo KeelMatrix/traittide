@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowUpFromLine, ArrowUpRight, BookOpen, ChevronRight, CircleHelp, CirclePause, Dices, FlaskConical, Leaf, Pause, Play, RotateCcw, Save, SkipForward, Sprout, Users, X, Zap } from 'lucide-react';
 import { DEFAULT_CONFIG, cloneConfig, validateConfig } from './experiments/config';
 import type { ExperimentConfig, ExperimentResult } from './engine/types';
@@ -6,22 +6,25 @@ import { compareExperimentEvidence } from './experiments/StudyVerification';
 import { parseExperiment, toCSV } from './experiments/ExperimentRunner';
 import { download, loadRuns, storeRuns } from './experiments/storage';
 import { clearError, exportResult, getStore, onBatchComplete, send, startWorker, stopWorker, suspendLiveWorld, useSimulation } from './store';
-import { ControlPanel } from './components/ControlPanel';
 import { SimulationViewport } from './components/SimulationViewport';
-import { AgentInspector } from './components/AgentInspector';
 import { MetricsDashboard } from './components/MetricsDashboard';
-import { ExperimentPanel } from './components/ExperimentPanel';
 import { BUILTIN_CONTROLLERS } from './agents/controllers';
 import { ENGINE_VERSION } from './engine/Simulation';
-import { LineageObservatory } from './components/LineageObservatory';
 import { freezeAgentStrategy } from './analytics/LineageResearch';
 import { useStudy } from './useStudy';
 import { LivingWorld, WorldSelection } from './components/LivingWorlds';
 import { MyWorlds } from './components/MyWorlds';
 import { BIOME_NAMES } from './experiments/livingWorld';
 import { usePersonalWorlds } from './usePersonalWorlds';
-import { endHabitatEdit } from './store';
+import { endHabitatEdit, parkPersonalSession, releasePersonalSession } from './store';
+import type { WorldCheckpoint } from './engine/Checkpoint';
 import { freshWorldSeed, useWorldPreview } from './useWorldPreview';
+
+const ChallengeWorkspace = lazy(() => import('./components/ChallengeWorkspace'));
+const ExperimentPanel = lazy(() => import('./components/ExperimentPanel').then(module => ({ default: module.ExperimentPanel })));
+const LineageObservatory = lazy(() => import('./components/LineageObservatory').then(module => ({ default: module.LineageObservatory })));
+const ControlPanel = lazy(() => import('./components/ControlPanel').then(module => ({ default: module.ControlPanel })));
+const AgentInspector = lazy(() => import('./components/AgentInspector').then(module => ({ default: module.AgentInspector })));
 
 const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 function browserConfig(input: ExperimentConfig): ExperimentConfig {
@@ -32,8 +35,12 @@ function browserConfig(input: ExperimentConfig): ExperimentConfig {
 export default function App() {
   const { snapshot, terrain, status, error, epoch, connection } = useSimulation();
   const [workspace, setWorkspace] = useState<'worlds' | 'lab'>('worlds');
+  const [challengeSpace, setChallengeSpace] = useState<{source?: WorldCheckpoint} | null>(null);
+  const [enteringChallenge, setEnteringChallenge] = useState(false);
+  const challengeGate = useRef(false);
+  const entryControl = useRef('');
   const [showSelection, setShowSelection] = useState(true);
-  const preview = useWorldPreview(workspace === 'worlds' && showSelection);
+  const preview = useWorldPreview(!challengeSpace && workspace === 'worlds' && showSelection);
   const study = useStudy();
   const [draft, setDraft] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
   const [activeConfig, setActiveConfig] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
@@ -70,6 +77,32 @@ export default function App() {
   const library = <MyWorlds worlds={worlds.cards} activeId={worlds.active?.id ?? null} dirty={worlds.dirty} busy={worlds.busy}
     onOpen={worlds.open} onRename={worlds.rename} onDuplicate={worlds.duplicate} onExport={worlds.exportWorld}
     onDelete={worlds.remove} onImport={worlds.importWorld}/>;
+  async function openChallenges(author = false) {
+    if (challengeGate.current || worlds.busy || study.running) return;
+    challengeGate.current = true;
+    setEnteringChallenge(true);
+    entryControl.current = document.activeElement?.textContent?.trim() ?? '';
+    ++importRequest.current;
+    worlds.invalidate(); study.invalidateImport();
+    try {
+      const source = await parkPersonalSession(author);
+      setNotice(null); setLocalError(null); setShowExperiments(false); setShowHelp(false);
+      setChallengeSpace({ source });
+    } catch (e) {
+      setLocalError((e as Error).message);
+      challengeGate.current = false;
+    } finally { setEnteringChallenge(false); }
+  }
+  async function leaveChallenges() {
+    try { await releasePersonalSession(); }
+    catch (e) { setLocalError((e as Error).message); }
+    setChallengeSpace(null);
+    challengeGate.current = false;
+    requestAnimationFrame(() => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-challenge-entry]')];
+      (buttons.find(button => button.textContent?.trim() === entryControl.current) ?? buttons[0])?.focus();
+    });
+  }
   function openLab() {
     if (getStore().status.editing) void endHabitatEdit().catch(e => setLocalError(e.message));
     worlds.invalidate();
@@ -111,18 +144,21 @@ export default function App() {
   useEffect(() => {
     if (!showExperiments && !showHelp) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-    const focusable = () => [...(dialog?.querySelectorAll<HTMLElement>('button, input, select, a[href], [tabindex="0"]') ?? [])].filter(item => !item.matches(':disabled') && item.getClientRects().length > 0);
-    focusable()[0]?.focus();
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    const focusable = () => [...(dialog()?.querySelectorAll<HTMLElement>('button, input, select, a[href], [tabindex="0"]') ?? [])].filter(item => !item.matches(':disabled') && item.getClientRects().length > 0);
+    const initialFocus = () => { const first = focusable()[0]; if (first) { first.focus(); observer.disconnect(); } };
+    const observer = new MutationObserver(initialFocus);
+    observer.observe(document.body, { childList: true, subtree: true });
+    initialFocus();
     const trap = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); setShowExperiments(false); setShowHelp(false); }
       if (event.key !== 'Tab') return;
       const items = focusable(), first = items[0], last = items.at(-1);
       if (!items.length) return;
-      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+      if (event.shiftKey && (document.activeElement === first || !dialog()?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !dialog()?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
-    document.addEventListener('keydown', trap); return () => { document.removeEventListener('keydown', trap); previous?.focus(); };
+    document.addEventListener('keydown', trap); return () => { observer.disconnect(); document.removeEventListener('keydown', trap); previous?.focus(); };
   }, [showExperiments, showHelp]);
   const restart = useCallback((config: ExperimentConfig, play = false) => {
     try {
@@ -150,7 +186,7 @@ export default function App() {
   const newSeed = useCallback(() => restart({ ...activeConfig, seed: crypto.getRandomValues(new Uint32Array(1))[0] }), [activeConfig, restart]);
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (getStore().status.editing || event.defaultPrevented) return;
+      if (challengeGate.current || getStore().status.editing || event.defaultPrevented) return;
       if (event.key === 'Escape') { changeView({ selectedId: null, selectedFamilyId: null, follow: false }); setShowExperiments(false); setShowHelp(false); return; }
       if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.code === 'Space' && event.target.closest('button, summary, a[href]')))) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -182,17 +218,18 @@ export default function App() {
   };
   const displayedError = connection === 'failed' ? (error ?? localError) : (localError ?? error);
   const metrics = snapshot?.metrics, busy = status.batchRemaining > 0;
-  return <div className={workspace === 'worlds' ? 'app-shell living-shell' : 'app-shell'}>
+  return <div className={workspace === 'worlds' || challengeSpace ? 'app-shell living-shell' : 'app-shell'}>
     <header className="app-header">
-      <a className="brand" href="#" aria-label="TraitTide home" onClick={event => { event.preventDefault(); openWorlds(); }}><span className="brand-symbol"><Sprout size={24}/></span><strong>Trait<span>Tide</span></strong></a>
+      <a className="brand" href="#" aria-label="TraitTide home" onClick={event => { event.preventDefault(); if (!challengeGate.current) openWorlds(); }}><span className="brand-symbol"><Sprout size={24}/></span><strong>Trait<span>Tide</span></strong></a>
       <nav aria-label="Workspace">
-        <button aria-current={workspace === 'worlds' ? 'page' : undefined} className={workspace === 'worlds' ? 'nav-active' : ''} onClick={openWorlds}><Leaf size={15}/> Living Worlds</button>
-        <button aria-current={workspace === 'lab' && !showExperiments ? 'page' : undefined} className={workspace === 'lab' && !showExperiments ? 'nav-active' : ''} onClick={() => { setShowExperiments(false); openLab(); }}><FlaskConical size={15}/> Lab</button>
-        {workspace === 'lab' && <button className={showExperiments ? 'nav-active' : ''} onClick={() => setShowExperiments(true)}><BookOpen size={15}/> Experiments <span className="count-chip">{runs.length}</span></button>}
+        <button disabled={!!challengeSpace || enteringChallenge} aria-current={!challengeSpace && workspace === 'worlds' ? 'page' : undefined} className={!challengeSpace && workspace === 'worlds' ? 'nav-active' : ''} title={challengeSpace ? 'Return from the challenge to resume this workspace' : undefined} onClick={openWorlds}><Leaf size={15}/> Living Worlds</button>
+        <button data-challenge-entry disabled={!!challengeSpace || enteringChallenge || worlds.busy || busy || study.running} aria-current={challengeSpace ? 'page' : undefined} className={challengeSpace ? 'nav-active' : ''} onClick={() => void openChallenges()}><Sprout size={15}/> Challenges</button>
+        <button disabled={!!challengeSpace || enteringChallenge} aria-current={!challengeSpace && workspace === 'lab' && !showExperiments ? 'page' : undefined} className={!challengeSpace && workspace === 'lab' && !showExperiments ? 'nav-active' : ''} onClick={() => { setShowExperiments(false); openLab(); }}><FlaskConical size={15}/> Lab</button>
+        {!challengeSpace && workspace === 'lab' && <button className={showExperiments ? 'nav-active' : ''} onClick={() => setShowExperiments(true)}><BookOpen size={15}/> Experiments <span className="count-chip">{runs.length}</span></button>}
       </nav>
-      <div className="header-right"><button className="icon-button" aria-label="Help and shortcuts" onClick={() => setShowHelp(true)}><CircleHelp size={19}/></button></div>
+      <div className="header-right"><button className="icon-button" disabled={!!challengeSpace} aria-label="Help and shortcuts" onClick={() => setShowHelp(true)}><CircleHelp size={19}/></button></div>
     </header>
-    {workspace === 'lab' && <>
+    {!challengeSpace && workspace === 'lab' && <>
     <div className="workspace-heading"><div><div className="breadcrumb">WORKSPACE <ChevronRight size={11}/> ECOSYSTEM LAB</div><h1>Life, from simple rules.<span>Observe. Experiment. Discover.</span></h1></div><div className="workspace-actions"><button className="secondary" onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={15}/> Import</button><button className="secondary" title="Download current run with configuration, metrics, and command log" onClick={() => exportData('json')} disabled={!snapshot}><ArrowDownToLine size={15}/> Export</button><button className="primary" onClick={() => exportData('save')} disabled={!snapshot}><Save size={15}/> Save run</button></div></div>
     <input ref={fileRef} hidden type="file" accept=".json,application/json" aria-label="Import experiment JSON" onChange={async event => {
       const file = event.currentTarget.files?.[0];
@@ -215,14 +252,15 @@ export default function App() {
     }}/>
     </>}
     {displayedError && <div className="error-banner" role="alert"><strong>Experiment needs attention</strong><span>{displayedError}</span><button aria-label="Dismiss error" onClick={() => { setLocalError(null); clearError(); }}><X size={16}/></button></div>}
-    {connection === 'failed' && worlds.active?.fallback && <button className="secondary" onClick={() => worlds.exportWorld()}>Export last captured world</button>}
-    {connection === 'failed' && <button className="secondary" onClick={() => workspace === 'worlds' && activeConfig.world.habitat ? startWorld(activeConfig) : restart(activeConfig)}>Restart simulation worker</button>}
+    {!challengeSpace && connection === 'failed' && worlds.active?.fallback && <button className="secondary" onClick={() => worlds.exportWorld()}>Export last captured world</button>}
+    {!challengeSpace && connection === 'failed' && <button className="secondary" onClick={() => workspace === 'worlds' && activeConfig.world.habitat ? startWorld(activeConfig) : restart(activeConfig)}>Restart simulation worker</button>}
     {notice && <div className="toast" role="status"><span className="tiny-dot"/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14}/></button></div>}
-    {workspace === 'worlds' ? (
-      showSelection ? <WorldSelection library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
+    <Suspense fallback={<main className="lw-page" role="status">Opening workspace…</main>}>
+    {challengeSpace ? <ChallengeWorkspace returnLabel={workspace === 'lab' ? 'Return to Lab' : undefined} source={challengeSpace.source} onExit={() => void leaveChallenges()}/> : workspace === 'worlds' ? (
+      showSelection ? <WorldSelection onChallenge={worlds.busy || busy || study.running ? undefined : () => void openChallenges()} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
         onReturn={activeConfig.world.habitat && snapshot && connection === 'ready' ? () => setShowSelection(false) : undefined}/> :
       snapshot && terrain && !worldStarting && connection === 'ready' ?
-        <LivingWorld key={epoch} journal={view.journal} onJournalChange={journal => changeView({ journal })}
+        <LivingWorld onAuthorChallenge={worlds.busy || busy || study.running ? undefined : () => void openChallenges(true)} key={epoch} journal={view.journal} onJournalChange={journal => changeView({ journal })}
           selectedFamilyId={selectedLineageId} onSelectFamily={setSelectedLineageId} library={library} worldName={worlds.active?.name ?? activeConfig.name} draftName={worlds.draftName} onNameChange={worlds.changeName} dirty={worlds.dirty}
           saving={worlds.busy} onSave={worlds.save} onExportWorld={() => worlds.exportWorld()} snapshot={snapshot} terrain={terrain} status={status} selectedId={selectedId} onSelect={setSelectedId}
           follow={follow} onFollow={setFollow} onChoose={() => { worlds.invalidate(); if (status.editing) void endHabitatEdit().catch(e => setLocalError(e.message)); setShowSelection(true); }} onRestart={() => startWorld(activeConfig)} onExport={() => exportData('json')}/> :
@@ -248,6 +286,7 @@ export default function App() {
     <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed Δt {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
     </>}
     {showExperiments && <ExperimentPanel unsaved={unsavedRuns} study={study} runs={runs} config={draft} busy={busy} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); runsRef.current = next; setRuns(next); try { storeRuns(next); setUnsavedRuns(new Set()); } catch (e) { setLocalError((e as Error).message); } }}/ >}
+    </Suspense>
     {showHelp && <div className="modal-backdrop" onClick={() => setShowHelp(false)}><section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="eyebrow">WELCOME TO TRAITTIDE</span><h2 id="help-title">A world worth observing.</h2></div><button className="icon-button" aria-label="Close help" onClick={() => setShowHelp(false)}><X size={18}/></button></div><p>Agents see only nearby entities, act through fixed policies, and compete for finite energy. Food regrows; movement costs energy; successful parents split their reserves with offspring.</p><div className="help-grid"><div><Leaf size={20}/><h3>Follow a life</h3><p>Click an agent to inspect its decisions. Use the target button to follow it. Drag the world to pan and scroll to zoom.</p></div><div><FlaskConical size={20}/><h3>Ask a question</h3><p>Choose a scenario or edit parameters. Apply & restart begins a new seeded run. Live changes are recorded without restarting.</p></div><div><Save size={20}/><h3>Keep the evidence</h3><p>Save runs to compare outcomes. JSON includes initial configuration, command history, metrics, and a deterministic state fingerprint.</p></div><div><CirclePause size={20}/><h3>Take your time</h3><p>Pause, step, or accelerate. Speed changes how many fixed ticks run, never the simulation rules.</p></div></div><div className="shortcut-row"><span><kbd>Space</kbd> Pause / resume</span><span><kbd>.</kbd> Step</span><span><kbd>R</kbd> Restart</span><span><kbd>N</kbd> New seed</span><span><kbd>Esc</kbd> Deselect</span></div><p className="parameter-note">Foragers flee hunters; cooperators share surplus energy and local food information; hunters pursue prey; random agents wander. Fixed policies use shared rules. Heritable foragers use individual parameters passed from parent to offspring. Lab also supports fixed parameters trained by offline optimization. Clustering, population change, and extinctions arise from their interactions.</p><button className="primary" onClick={() => setShowHelp(false)}>Start exploring <ArrowUpRight size={15}/></button></section></div>}
   </div>;
 }

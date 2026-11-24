@@ -259,3 +259,6 @@
   .lw-save-world {padding:10px}
   .lw-observed>span {display:block;margin-left:0}
 }
+
+.living-shell .app-header nav button[aria-current="page"]:disabled { opacity: 1; color: #f2f4e9; }
+.create-challenge-link { margin-bottom: .75rem; }

@@ -1,6 +1,6 @@
 # TraitTide
 
-TraitTide is an experimental, local-first ecosystem simulator. Name a hare, follow its family through a dry spell, shape its habitat and save the living population to continue another day. Lab shows measurements from that same world.
+TraitTide is an experimental, local-first ecosystem simulator. Name a hare, follow its family through a dry spell, shape its habitat and save the living population to continue another day. Try an optional ecosystem rescue to manage a frozen habitat with a limited intervention budget. Lab shows measurements from your open sandbox world.
 
 ![A generated TraitTide habitat in Living Worlds](docs/images/living-worlds.png)
 
@@ -19,6 +19,12 @@ npm run dev
 ```
 
 On Windows, use `npm.cmd` if PowerShell blocks the npm script shim. You can also launch `start-traittide.cmd`. After installation, the app and its research tools run offline.
+
+## Try a rescue
+
+Choose **Try a challenge → Meadow refuge → Start challenge**. The six creatures begin without a food plant. Select **Plant food** and click clear ground near a grazer, or enter column 3 and row 7 and choose **Apply to cell**. The plant adds food immediately and costs two credits. Choose **Run**. The objective requires eight consecutive ticks with at least 12 energy in the plants. The debrief reports the measured outcome and the resources you spent.
+
+Choose **Challenges → Challenge shelf** to continue a saved attempt, review a result, verify a shared file or compare attempts that started under identical rules and conditions. **My Worlds** continues your unrestricted personal habitats. Inside one of those worlds, **Create challenge from this world** opens an independent draft at its current tick. The original stays paused while you test the copy. [Rescue player and author guide](docs/ECOSYSTEM_RESCUE.md)
 
 ## Explore your first world
 

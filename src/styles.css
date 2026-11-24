@@ -2925,3 +2925,27 @@ kbd {
   }
 
 }
+
+@media (max-width: 520px) {
+  .app-shell .app-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "brand help" "nav nav";
+    align-items: center;
+    gap: 0 10px;
+    height: auto;
+    min-height: 76px;
+    padding: 5px 14px 0;
+  }
+  .app-shell .app-header .brand { grid-area: brand; justify-self: start; }
+  .app-shell .app-header .header-right { grid-area: help; margin: 0; }
+  .app-shell .app-header nav {
+    grid-area: nav;
+    display: flex;
+    justify-content: flex-start;
+    height: 33px;
+    margin: 0;
+    gap: clamp(8px, 3vw, 18px);
+  }
+  .app-shell .app-header nav button { white-space: nowrap; padding-inline: 0; }
+}
