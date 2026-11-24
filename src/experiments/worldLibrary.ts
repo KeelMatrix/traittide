@@ -13,6 +13,7 @@ interface Entry { id: string; name: string; revision: number; json: string }
 export interface LibraryEntry { id: string; name: string; revision: number; checkpoint: WorldCheckpoint; view: WorldView }
 export interface LibraryCard {
   id: string; name: string; revision: number; biome: Biome | null; tick: number; population: number; corrupt?: boolean; issue?: string;
+  phase?: string; bookmark?: string;
 }
 const byteSize = (value: string) => new TextEncoder().encode(value).byteLength;
 function decode(entry: Entry): LibraryEntry {
@@ -33,8 +34,11 @@ export function listWorlds(): Promise<LibraryCard[]> {
       if (cards.length >= WORLD_LIMIT) { fail(new Error('World count exceeds the library limit.')); return; }
       const row = cursor.value;
       try {
-        const { id, name, revision, checkpoint } = decode(row);
-        cards.push({ id, name, revision, biome: checkpoint.terrain!.biome, tick: checkpoint.tick, population: checkpoint.agents.length });
+        const { id, name, revision, checkpoint, view } = decode(row);
+        const selected = view.journal.creatures.find(item => item.id === view.selectedId)
+          ?? view.journal.families.find(item => item.id === view.selectedFamilyId);
+        cards.push({ id, name, revision, biome: checkpoint.terrain!.biome, tick: checkpoint.tick,
+          population: checkpoint.agents.length, phase: checkpoint.environment.phase, bookmark: selected?.name });
       } catch (err) {
         cards.push({ id: String(cursor.primaryKey), name: typeof row?.name === 'string' ? row.name.slice(0, 80) : 'Damaged world',
           revision: Number.isSafeInteger(row?.revision) ? row.revision : -1, biome: null, tick: 0, population: 0, corrupt: true, issue: err instanceof Error ? err.message : 'Unreadable world.' });

@@ -16,6 +16,8 @@ import { SimulationViewport } from './SimulationViewport';
 import { CreaturePortrait, WorldPortrait } from './WorldPortrait';
 import { HabitatCreator, LocalObservation, useHabitatEditor } from './HabitatCreator';
 import '../living.css';
+import { ContinueWorlds } from './ContinueWorlds';
+import type { LibraryCard } from '../experiments/worldLibrary';
 
 const habitats = {
   meadow: { caption: 'Fertile grassland', description: 'Food grows in clusters across connected grassland. Fertile patches refill faster.' },
@@ -76,12 +78,15 @@ type Preview = ReturnType<typeof useWorldPreview>;
 interface SelectionProps {
   preview: Preview;
   onStart(config: ExperimentConfig): void;
-  onChallenge?(): void;
+  onChallenge?(id?: string): void;
+  worlds: LibraryCard[];
+  onContinue(id: string): void;
+  opening: boolean;
   hasActive: boolean;
   onReturn?: () => void;
   library: ReactNode;
 }
-export function WorldSelection({ preview, onStart, hasActive, onReturn, onChallenge, library }: SelectionProps) {
+export function WorldSelection({ preview, onStart, hasActive, onReturn, onChallenge, library, worlds, onContinue, opening }: SelectionProps) {
   const { selection: { biome, seed, mode, community }, select, cancel, outcome } = preview;
   const [seedText, setSeedText] = useState(String(seed));
   const [seedError, setSeedError] = useState('');
@@ -112,15 +117,16 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
   }
   const ready = outcome.kind === 'ready' ? outcome.data : null;
   return <main className="lw-page">
-    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Explore a habitat at your own pace, continue a saved world, or try an ecosystem rescue.</p></div>
-      {onChallenge && <button className="lw-secondary" data-challenge-entry onClick={onChallenge}><Sprout size={16}/> Try a challenge</button>}
+    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Follow a creature, shape its habitat and save your world here.</p></div>
+      <button className="lw-secondary" data-challenge-entry disabled={!onChallenge} onClick={() => onChallenge?.()}><Sprout size={16}/> Try a challenge</button>
       {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
     </div>
+    <ContinueWorlds worlds={worlds} onWorld={onContinue} onRescue={onChallenge} busy={opening}/>
     {library}
     <div className="lw-layout">
       <section className="lw-map-card" aria-label="World preview">
         <header><div><span className="lw-overline"><Map size={13}/> Habitat preview</span><h2>{BIOME_NAMES[biome]}</h2></div>
-          <span className="lw-map-code">Seed <b>{seed}</b></span></header>
+          <button ref={startButton} className="lw-play lw-start-preview" disabled={!ready || opening} onClick={() => { if (ready) onStart(ready.snapshot.config); }}>Start this world <ArrowRight size={16}/></button></header>
         <div className="lw-portrait" aria-busy={outcome.kind === 'generating'}>
           {ready ? <WorldPortrait terrain={ready.terrain} snapshot={ready.snapshot}/> :
             <div className="lw-placeholder"><Compass size={32}/><p role={outcome.kind === 'error' ? 'alert' : 'status'}>{outcome.kind === 'error' ? outcome.message : outcome.kind === 'cancelled' ? 'Preview cancelled.' : 'Generating habitat…'}</p>
@@ -129,7 +135,7 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
         </div>
         <div className="lw-map-caption"><span className="lw-condition" role="status">{ready ? 'Preview ready' : outcome.kind === 'generating' ? 'Generating' : 'Preview unavailable'}</span>
           {ready && <span>{ready.snapshot.agents.length} creatures <i/> {ready.snapshot.food.length} food sites</span>}</div>
-        {ready && <div className="lw-map-id">Habitat ID <code data-testid="world-id">{ready.terrain.id}</code></div>}
+        {ready && <details className="lw-world-details"><summary>World details</summary>Seed {seed} · Habitat ID <code data-testid="world-id">{ready.terrain.id}</code></details>}
       </section>
       <section className="lw-selector" aria-labelledby="choose-biome"><h2 id="choose-biome">Choose a biome</h2>
         <div className="lw-biomes">{BIOMES.map(item => <button key={item} aria-label={BIOME_NAMES[item]} aria-pressed={item === biome}
@@ -150,8 +156,7 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
             <option value="mixed">Mixed community</option><option value="family-grove">Family grove</option></select></label>
           <p>Family grove begins with one hunter and faster food regrowth. Try it to follow a hare family across generations.</p>
         </details>
-        <button ref={startButton} className="lw-start" disabled={!ready} onClick={() => { if (ready) onStart(ready.snapshot.config); }}>Start this world <ArrowRight size={17}/></button>
-        {hasActive && <p className="lw-change-note">Starting replaces the active experiment. Previewing leaves it running or paused as you set it.</p>}
+        {hasActive && <p className="lw-change-note">Starting a new world replaces the one you have open.</p>}
       </section>
     </div>
     {ready && <HabitatKey terrain={ready.terrain} hasRocks={ready.snapshot.obstacles.length > 0}/>}<FieldGuide/>
@@ -241,12 +246,18 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
   const latestEvent = snapshot.events?.filter(event => event.agentId === selectedId).at(-1);
   return <main className="lw-page lw-live">
     <div className="lw-intro"><div><span className="lw-overline">Living Worlds <span aria-hidden="true">/</span> {BIOME_NAMES[terrain.biome]}</span><h1 tabIndex={-1} ref={heading}>{worldName || BIOME_NAMES[terrain.biome]}</h1>
-      <p>Seed {snapshot.config.seed} <i/> Habitat ID <code data-testid="world-id">{terrain.id}</code></p></div>
-      <button className="lw-secondary" onClick={onChoose}><Map size={15}/> Choose another world</button>
+      <p>{metrics.population} living creatures · {snapshot.environment.phase === 'constant' ? 'Steady conditions' : snapshot.environment.phase}</p></div>
+    <form className="lw-save-world" aria-label="Save your world" onSubmit={event => { event.preventDefault(); if (draftName.trim()) onSave(draftName.trim()); }}>
+      <label>World name<input maxLength={80} required disabled={saving} value={draftName} onChange={event => onNameChange(event.target.value)}/></label>
+      <button className="lw-play" disabled={saving || editor.busy || !draftName.trim()}><Save size={15}/>{saving ? 'Saving…' : 'Save world'}</button>
+      <button className="lw-secondary" type="button" disabled={saving || editor.busy} onClick={onExportWorld}><Download size={15}/>Export world</button>
+      <span role="status">{dirty ? 'Unsaved changes' : 'Saved in this browser'}</span>
+    </form>
     </div>
-    {library}
-    {onAuthorChallenge && <button className="lw-link create-challenge-link" data-challenge-entry onClick={onAuthorChallenge}>Create challenge from this world <ArrowRight size={14}/></button>}
-    <ObservationGuide/>
+    <div className="lw-world-nav">{library}
+      <button className="lw-link" onClick={onChoose}><Map size={15}/> Choose another world</button>
+      {onAuthorChallenge && <button className="lw-link create-challenge-link" data-challenge-entry onClick={onAuthorChallenge}>Create challenge from this world <ArrowRight size={14}/></button>}
+    </div>
     <div className="lw-layout"><section className="lw-map-card lw-live-map" ref={map} tabIndex={-1} aria-label="Living habitat">
       <div className="lw-map-toolbar"><button ref={editButton} className="lw-secondary" disabled={editor.busy} aria-pressed={!!status.editing} onClick={status.editing ? editor.leave : editor.enter}>
         <Paintbrush size={15}/>{status.editing ? 'Done editing' : 'Edit habitat'}</button>
@@ -264,6 +275,7 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
         <span className="lw-clock"><b>{status.paused ? 'Paused' : 'Running'}</b> · Tick <span data-testid="tick">{snapshot.tick}</span></span>
       </div><SeasonalConditions snapshot={snapshot} terrain={terrain} creature={selected}/><HabitatKey terrain={terrain} hasRocks={snapshot.obstacles.length > 0}/>
       {editor.cursor !== null && <LocalObservation cell={editor.cursor} terrain={terrain} snapshot={snapshot}/>}
+      <ObservationGuide/>
       <FieldChronicle snapshot={snapshot} creatureId={selectedId} familyId={selectedFamilyId} onInspect={inspectCreature} onFamily={inspectFamily}
         onPlace={point => { onFollow(false); setPlace(point); map.current?.focus(); }}/>
     </section>
@@ -286,14 +298,10 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
       <div><dt>Food sites</dt><dd>{snapshot.food.length}</dd></div>
       <div><dt>Introductions</dt><dd>{metrics.counters.introductions ?? 0}</dd></div>
       </dl></section>
+      <details className="lw-world-details"><summary>World details</summary>Seed {snapshot.config.seed} · Habitat ID <code data-testid="world-id">{terrain.id}</code></details>
       <div className="lw-world-actions"><button className="lw-link" onClick={onRestart}><RotateCcw size={14}/>Restart this world</button><button className="lw-link" onClick={onExport}><Download size={14}/>Export result</button></div>
     </aside></div>
-    <form className="lw-save-world" onSubmit={event => { event.preventDefault(); if (draftName.trim()) onSave(draftName.trim()); }}>
-      <label>World name<input maxLength={80} required disabled={saving} value={draftName} onChange={event => onNameChange(event.target.value)}/></label>
-      <button className="lw-play" disabled={saving || editor.busy || !draftName.trim()}><Save size={15}/>{saving ? 'Saving…' : 'Save world'}</button>
-      <button className="lw-secondary" type="button" disabled={saving || editor.busy} onClick={onExportWorld}><Download size={15}/>Export world</button>
-      <span>{dirty ? 'Unsaved changes' : 'Saved in this browser'}</span>
-    </form>
+
     <FieldGuide heritable={snapshot.config.controllers.forager.id === 'heritable-forager'}/>
   </main>;
 }

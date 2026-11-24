@@ -23,7 +23,8 @@ function LibraryCard({ card, library }: { card: WorldCard; library: MyWorldsProp
   return <section className="lw-library-card" aria-label={card.name}>
     <div className="lw-card-heading"><h3>{card.name}</h3><small>{card.corrupt ? 'Unreadable' : active && library.dirty ? 'Active · unsaved changes' : active ? 'Active · saved' : 'Saved'}</small></div>
     {card.corrupt ? <p>{card.issue ?? 'This entry could not be validated.'} You can delete it to reclaim its space.</p> :
-      <p>{card.biome ? BIOME_NAMES[card.biome] : 'Lab ecosystem'} · Saved tick {card.tick.toLocaleString()} · {card.population.toLocaleString()} creatures</p>}
+      <p>{card.biome ? BIOME_NAMES[card.biome] : 'Lab ecosystem'} · {card.population.toLocaleString()} creatures · {card.phase === 'constant' ? 'steady conditions' : card.phase}</p>}
+    {!card.corrupt && <details className="lw-world-details"><summary>Save details</summary>Saved tick {card.tick.toLocaleString()} · revision {card.revision}</details>}
     {renaming ? <form className="lw-card-confirm" onSubmit={event => {
       event.preventDefault();
       if (name.trim()) { setRenaming(false); library.onRename(card.id, name.trim()); }
@@ -48,7 +49,7 @@ export function MyWorlds(props: MyWorldsProps) {
   return <details className="lw-library">
     <summary><FolderOpen size={18}/> My Worlds <ChevronDown size={15}/></summary>
     <div className="lw-library-inner">
-      <div className="lw-library-heading"><p>Continue a saved habitat at its saved tick. Worlds stay in this browser. Export a checkpoint to keep a separate copy.</p>
+      <div className="lw-library-heading"><p>Worlds reopen paused. Save up to 8 here in this browser. Export a world to keep a separate copy.</p>
         <button className="lw-secondary" disabled={props.busy} onClick={() => input.current?.click()}><Upload size={14}/> Import world</button>
         <input ref={input} hidden type="file" accept=".json,application/json" aria-label="Import world checkpoint" onChange={event => {
           const file = event.currentTarget.files?.[0];

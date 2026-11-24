@@ -22,7 +22,9 @@ test('draws one seed per creation and retains it through previews, resize and wo
   await page.setViewportSize({ width: 600, height: 700 });
   await button(page, 'Drylands').click();
   await expect(button(page, 'Start this world')).toBeEnabled();
+  await page.getByText('World details', { exact: true }).click();
   const id = await page.getByTestId('world-id').innerText();
+  expect(id).toMatch(/^hab1-[0-9a-f]{8}$/);
   await button(page, 'Lab').click();
   await button(page, 'Living Worlds').click();
   await expect(page.getByTestId('world-id')).toHaveText(id);
@@ -49,7 +51,9 @@ test('starts the previewed habitat, follows a creature and replays the downloade
   await page.keyboard.press('Enter');
   await expect(button(page, 'Wetlands')).toHaveAttribute('aria-pressed', 'true');
   await expect(button(page, 'Start this world')).toBeEnabled();
+  await page.getByText('World details', { exact: true }).click();
   const identity = await page.getByTestId('world-id').innerText();
+  expect(identity).toMatch(/^hab1-[0-9a-f]{8}$/);
   await button(page, 'Start this world').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Wetlands' })).toBeVisible();
   await expect(page.getByTestId('world-id')).toHaveText(identity);
@@ -128,7 +132,9 @@ test('cancels and supersedes delayed preview replies, then recovers a failed pre
   await page.unroute(worker);
   await button(page, 'Retry preview').click();
   await expect(button(page, 'Start this world')).toBeEnabled();
+  await page.getByText('World details', { exact: true }).click();
   const id = await page.getByTestId('world-id').innerText();
+  expect(id).toMatch(/^hab1-[0-9a-f]{8}$/);
   await page.evaluate(() => (window as unknown as { releasePreview(): void }).releasePreview());
   await expect(page.getByTestId('world-id')).toHaveText(id);
   await expect(page.getByRole('alert')).toHaveCount(0);

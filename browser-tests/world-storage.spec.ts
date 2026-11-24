@@ -5,7 +5,7 @@ import { parsePersonalWorld } from '../src/experiments/personalWorld';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function showLibrary(page: Page) {
   const library = page.locator('details.lw-library');
-  if (await library.getAttribute('open') === null) await library.locator('summary').click();
+  if (await library.getAttribute('open') === null) await library.locator(':scope > summary').click();
   await expect(library).toHaveAttribute('open', '');
 }
 async function startPaused(page: Page, name: string) {
@@ -83,7 +83,11 @@ test('world storage conflict between two tabs preserves the newest save and perm
   await button(page, 'Single step').click();
   await expect(page.getByTestId('tick')).toHaveText(String(initial + 1));
   await button(page, 'Save world').click();
-  await expect(page.getByRole('status').filter({ hasText: /library revision 2/ })).toBeVisible();
+  await expect(page.getByText('Saved in this browser', { exact: true })).toBeVisible();
+  await showLibrary(page);
+  const committed = page.getByRole('region', { name: 'Shared marsh' });
+  await committed.getByText('Save details', { exact: true }).click();
+  await expect(committed).toContainText('revision 2');
   await button(stale, 'Save world').click();
   await expect(stale.getByRole('alert')).toContainText(/changed in another tab/i);
   await expect(stale.getByText('Unsaved changes', { exact: true })).toBeVisible();

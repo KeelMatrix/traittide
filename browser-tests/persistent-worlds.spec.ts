@@ -14,7 +14,7 @@ async function checkpoint(page: Page, info: TestInfo, filename: string) {
 }
 async function library(page: Page) {
   const details = page.locator('details.lw-library');
-  if (await details.getAttribute('open') === null) await details.locator('summary').click();
+  if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
 }
 async function cell(page: Page, col: number, row: number) {
   const map = page.getByRole('application', { name: 'Habitat editing map' });

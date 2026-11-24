@@ -110,7 +110,7 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       const stored = await writeWorld(previous.id, name, previous.stored, checkpoint, capturedView);
       if (!owned()) return;
       assign({ ...pending, stored, savedRevision: revision, savedView: capturedView });
-      notice(`Saved “${name}” · tick ${checkpoint.tick} · library revision ${stored}.`);
+      notice(`Saved “${name}” in My Worlds.`);
       await refresh();
     });
   }
@@ -132,7 +132,7 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     const stored = await writeWorld(id, name, 0, checkpoint, view);
     if (!owned()) return;
     assign({ id, name, stored, savedRevision: 0, savedView: view, fallback: checkpoint });
-    notice(`Saved “${name}” · tick ${checkpoint.tick} · library revision ${stored}.`);
+    notice(`Saved “${name}” in My Worlds.`);
     await refresh();
   }
   async function duplicate(id: string) {

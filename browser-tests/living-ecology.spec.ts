@@ -82,14 +82,14 @@ test('a field journal follows a named creature and family through seasonal press
   execFileSync(process.execPath, ['--import', 'tsx', 'scripts/headless.ts', '--checkpoint', path, '--ticks', '1', '--output', cliPath]);
   expect(parsePersonalWorld(readFileSync(browserPath, 'utf8'))).toEqual(parsePersonalWorld(readFileSync(cliPath, 'utf8')));
   const details = page.locator('details.lw-library');
-  if (await details.getAttribute('open') === null) await details.locator('summary').click();
+  if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
   await page.getByRole('region', { name: 'Fen ledger', exact: true }).getByRole('button', { name: 'Duplicate' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Fen ledger copy' })).toBeVisible();
   await page.getByLabel('Family name').fill('Willow');
   await button(page, 'Save family name').click();
   await button(page, 'Save world').click();
   await expect(page.getByText('Saved in this browser', { exact: true })).toBeVisible();
-  if (await details.getAttribute('open') === null) await details.locator('summary').click();
+  if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
   await page.getByLabel('Import world checkpoint').setInputFiles(path);
   await expect(page.getByRole('heading', { level: 1, name: 'Fen ledger', exact: true })).toBeVisible();
   await expect(page.getByLabel('Family name')).toHaveValue('Alder');

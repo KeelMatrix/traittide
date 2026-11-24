@@ -35,7 +35,7 @@ function browserConfig(input: ExperimentConfig): ExperimentConfig {
 export default function App() {
   const { snapshot, terrain, status, error, epoch, connection } = useSimulation();
   const [workspace, setWorkspace] = useState<'worlds' | 'lab'>('worlds');
-  const [challengeSpace, setChallengeSpace] = useState<{source?: WorldCheckpoint} | null>(null);
+  const [challengeSpace, setChallengeSpace] = useState<{source?: WorldCheckpoint; resumeId?: string} | null>(null);
   const [enteringChallenge, setEnteringChallenge] = useState(false);
   const challengeGate = useRef(false);
   const entryControl = useRef('');
@@ -77,7 +77,7 @@ export default function App() {
   const library = <MyWorlds worlds={worlds.cards} activeId={worlds.active?.id ?? null} dirty={worlds.dirty} busy={worlds.busy}
     onOpen={worlds.open} onRename={worlds.rename} onDuplicate={worlds.duplicate} onExport={worlds.exportWorld}
     onDelete={worlds.remove} onImport={worlds.importWorld}/>;
-  async function openChallenges(author = false) {
+  async function openChallenges(author = false, resumeId?: string) {
     if (challengeGate.current || worlds.busy || study.running) return;
     challengeGate.current = true;
     setEnteringChallenge(true);
@@ -87,7 +87,7 @@ export default function App() {
     try {
       const source = await parkPersonalSession(author);
       setNotice(null); setLocalError(null); setShowExperiments(false); setShowHelp(false);
-      setChallengeSpace({ source });
+      setChallengeSpace({ source, resumeId });
     } catch (e) {
       setLocalError((e as Error).message);
       challengeGate.current = false;
@@ -115,6 +115,13 @@ export default function App() {
     if (!activeConfig.world.habitat) setShowSelection(true);
     setWorkspace('worlds');
   }
+  const { invalidate: invalidateWorld } = worlds;
+  const chooseAnotherWorld = useCallback(() => {
+    invalidateWorld();
+    suspendLiveWorld();
+    if (getStore().status.editing) void endHabitatEdit().catch(e => setLocalError(e.message));
+    setShowSelection(true);
+  }, [invalidateWorld]);
   const saveRun = useCallback((result: ExperimentResult) => {
     const next = [...runsRef.current, result].slice(-8);
     runsRef.current = next;
@@ -187,20 +194,21 @@ export default function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (challengeGate.current || getStore().status.editing || event.defaultPrevented) return;
-      if (event.key === 'Escape') { changeView({ selectedId: null, selectedFamilyId: null, follow: false }); setShowExperiments(false); setShowHelp(false); return; }
+      if (event.key === 'Escape' && (showExperiments || showHelp)) { setShowExperiments(false); setShowHelp(false); return; }
       if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.code === 'Space' && event.target.closest('button, summary, a[href]')))) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (showExperiments || showHelp || (workspace === 'worlds' && showSelection)) return;
+      if (event.key === 'Escape') { changeView({ selectedId: null, selectedFamilyId: null, follow: false }); return; }
       if (event.code === 'Space') { event.preventDefault(); const s = getStore().status; send({ type: 'pause', paused: s.batchRemaining > 0 ? true : !s.paused }); }
       else if (event.key.toLowerCase() === 'r') restart(activeConfig, workspace === 'worlds');
       else if (event.key.toLowerCase() === 'n') {
         if (workspace === 'lab') newSeed();
-        else { preview.select(activeConfig.world.habitat?.biome ?? 'meadow', freshWorldSeed()); setShowSelection(true); }
+        else { preview.select(activeConfig.world.habitat?.biome ?? 'meadow', freshWorldSeed()); chooseAnotherWorld(); }
       }
       else if (event.key === '.') send({ type: 'step' });
     };
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
-  }, [activeConfig, restart, newSeed, showExperiments, showHelp, workspace, showSelection, preview.select, changeView]);
+  }, [activeConfig, restart, newSeed, showExperiments, showHelp, workspace, showSelection, preview.select, changeView, chooseAnotherWorld]);
   async function exportData(kind: 'json' | 'csv' | 'save') {
     try { const r = await exportResult(); if (kind === 'save') saveRun(r); else download(`traittide-${r.config.seed}-${r.ticks}.${kind}`, kind === 'json' ? JSON.stringify(r, null, 2) : toCSV(r), kind === 'csv' ? 'text/csv' : 'application/json'); }
     catch (e) { setLocalError((e as Error).message); }
@@ -251,19 +259,19 @@ export default function App() {
       } catch (e) { if (owned()) setLocalError((e as Error).message); }
     }}/>
     </>}
-    {displayedError && <div className="error-banner" role="alert"><strong>Experiment needs attention</strong><span>{displayedError}</span><button aria-label="Dismiss error" onClick={() => { setLocalError(null); clearError(); }}><X size={16}/></button></div>}
+    {displayedError && <div className="error-banner" role="alert"><strong>{workspace === 'worlds' ? 'World needs attention' : 'Experiment needs attention'}</strong><span>{displayedError}</span><button aria-label="Dismiss error" onClick={() => { setLocalError(null); clearError(); }}><X size={16}/></button></div>}
     {!challengeSpace && connection === 'failed' && worlds.active?.fallback && <button className="secondary" onClick={() => worlds.exportWorld()}>Export last captured world</button>}
     {!challengeSpace && connection === 'failed' && <button className="secondary" onClick={() => workspace === 'worlds' && activeConfig.world.habitat ? startWorld(activeConfig) : restart(activeConfig)}>Restart simulation worker</button>}
     {notice && <div className="toast" role="status"><span className="tiny-dot"/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14}/></button></div>}
     <Suspense fallback={<main className="lw-page" role="status">Opening workspace…</main>}>
-    {challengeSpace ? <ChallengeWorkspace returnLabel={workspace === 'lab' ? 'Return to Lab' : undefined} source={challengeSpace.source} onExit={() => void leaveChallenges()}/> : workspace === 'worlds' ? (
-      showSelection ? <WorldSelection onChallenge={worlds.busy || busy || study.running ? undefined : () => void openChallenges()} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
+    {challengeSpace ? <ChallengeWorkspace returnLabel={workspace === 'lab' ? 'Return to Lab' : undefined} source={challengeSpace.source} resumeId={challengeSpace.resumeId} onExit={() => void leaveChallenges()}/> : workspace === 'worlds' ? (
+      showSelection ? <WorldSelection onChallenge={worlds.busy || busy || study.running || enteringChallenge ? undefined : id => void openChallenges(false, id)} worlds={worlds.cards} onContinue={worlds.open} opening={worlds.busy || enteringChallenge} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
         onReturn={activeConfig.world.habitat && snapshot && connection === 'ready' ? () => setShowSelection(false) : undefined}/> :
       snapshot && terrain && !worldStarting && connection === 'ready' ?
         <LivingWorld onAuthorChallenge={worlds.busy || busy || study.running ? undefined : () => void openChallenges(true)} key={epoch} journal={view.journal} onJournalChange={journal => changeView({ journal })}
           selectedFamilyId={selectedLineageId} onSelectFamily={setSelectedLineageId} library={library} worldName={worlds.active?.name ?? activeConfig.name} draftName={worlds.draftName} onNameChange={worlds.changeName} dirty={worlds.dirty}
           saving={worlds.busy} onSave={worlds.save} onExportWorld={() => worlds.exportWorld()} snapshot={snapshot} terrain={terrain} status={status} selectedId={selectedId} onSelect={setSelectedId}
-          follow={follow} onFollow={setFollow} onChoose={() => { worlds.invalidate(); if (status.editing) void endHabitatEdit().catch(e => setLocalError(e.message)); setShowSelection(true); }} onRestart={() => startWorld(activeConfig)} onExport={() => exportData('json')}/> :
+          follow={follow} onFollow={setFollow} onChoose={chooseAnotherWorld} onRestart={() => startWorld(activeConfig)} onExport={() => exportData('json')}/> :
         <main className="lw-page"><p role="status">{connection === 'failed' ? 'The world stopped.' : 'Starting the selected habitat…'}</p>
           <button className="lw-secondary" onClick={() => setShowSelection(true)}>Choose another world</button></main>
     ) : <><main className="workstation">
