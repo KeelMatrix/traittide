@@ -96,14 +96,14 @@ describe('measured ecological challenges', () => {
     const after = r.progress().measurements;
     expect(after).toMatchObject({births:0,population:before.population+2,prey:before.prey+1,speciesDiversity:2,
       originalFamilies:before.originalFamilies,livingFamilies:before.livingFamilies+1});
-    expect(r.simulation.counters.introductions).toBe(2);
+    expect(r.evidence().checkpoint.counters.introductions).toBe(2);
   });
   it('copies the full edited live scarcity checkpoint, preserves source, and continues across chunks and saved intervals', () => {
     const s = habitat(4); s.step(149); s.applyHabitat({tool:'sanctuary',cells:[20]});
     const saved = json(s.checkpoint());
     const def = createChallenge(saved,{...base,duration:250,requiredPhase:'growth'});
     const a = new ChallengeSession(def,'A'), b = new ChallengeSession(json(def),'B');
-    expect(json(a.simulation.checkpoint())).toEqual(saved);
+    expect(json(a.evidence().checkpoint)).toEqual(saved);
     a.intervene({tool:'sanctuary',cells:[21]}); b.intervene({tool:'sanctuary',cells:[21]});
     a.step(250); b.step(31);
     const continued = ChallengeSession.resume(json(b.evidence()));
@@ -112,7 +112,7 @@ describe('measured ecological challenges', () => {
     expect(s.checkpoint()).toEqual(saved);
     expect(saved.environment.dryStage).toBe('onset');
     expect(a.progress()).toMatchObject({tick:399,elapsed:250,status:'succeeded'});
-    expect(a.simulation.snapshot().chronicle!.recent.length).toBeLessThanOrEqual(128);
+    expect(a.snapshot().chronicle!.recent.length).toBeLessThanOrEqual(128);
   });
   it('counts actual reopened deep water and live food energy from the frozen state', () => {
     const s = habitat();
@@ -201,8 +201,8 @@ describe('measured ecological challenges', () => {
       objectives:[{metric:'originalFamilies',min:1,holdTicks:0}]});
     r.step(190);
     expect(r.progress().measurements).toMatchObject({population:0,originalFamilies:0,livingFamilies:0});
-    const s = r.simulation, t = s.world.terrain!;
-    const site = s.world.food[0];
+    const t = r.terrain;
+    const site = r.snapshot().food[0];
     const i = cellAt(t,site.x,site.y);
     r.intervene({tool:'introduce',cells:[i],species:'forager'});
     r.step(10);

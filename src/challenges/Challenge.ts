@@ -60,7 +60,7 @@ function checkBrush(sim: Simulation, edit: HabitatEdit) {
 }
 export class ChallengeSession {
   readonly definition: ChallengeDefinition;
-  readonly simulation: Simulation;
+  readonly #simulation: Simulation;
   readonly attemptId: string;
   private readonly originals: Set<number>;
   private readonly log: ChallengeCommand[] = [];
@@ -77,15 +77,27 @@ export class ChallengeSession {
     validateAttemptId(attemptId);
     this.attemptId = attemptId;
     this.definition = validateChallenge(definition);
-    this.simulation = Simulation.restore(this.definition.start);
-    this.originals = familyIds(this.simulation.agents);
+    this.#simulation = Simulation.restore(this.definition.start);
+    this.originals = familyIds(this.#simulation.agents);
     this.totals = this.definition.baseline;
     this.observe(false);
   }
-  private get elapsed() { return this.simulation.tick - this.definition.start.tick; }
+  get tick() { return this.#simulation.tick; }
+  get terrain(): GeneratedTerrain { return this.#simulation.world.terrain!; }
+  snapshot() {
+    const view = this.#simulation.snapshot();
+    view.history = structuredClone(view.history);
+    return view;
+  }
+  private get elapsed() { return this.#simulation.tick - this.definition.start.tick; }
   private observe(advanced: boolean) {
-    const s = this.simulation, terrain = s.world.terrain!, d = this.definition;
+    const s = this.#simulation, terrain = s.world.terrain!, d = this.definition;
     if (terrain !== this.lastTerrain) {
+      // Engine terrain is replaced atomically. Expose that identity for render caching
+      // while preventing consumers from painting through the read-only view.
+      Object.freeze(terrain.cells);
+      if (terrain.sanctuary) Object.freeze(terrain.sanctuary);
+      Object.freeze(terrain);
       this.crossings = countCrossings(terrain);
       this.restoredCrossings = terrain.cells.reduce((n,c,i) => n + Number(c === 'shallow' && d.start.terrain!.cells[i] === 'water'),0);
       this.lastTerrain = terrain;
@@ -104,20 +116,20 @@ export class ChallengeSession {
     else if (deadline) this.status = 'failed';
   }
   progress(): ChallengeProgress {
-    return { status:this.status,tick:this.simulation.tick,elapsed:this.elapsed,spent:this.spent,remaining:this.definition.budget-this.spent,
+    return { status:this.status,tick:this.#simulation.tick,elapsed:this.elapsed,spent:this.spent,remaining:this.definition.budget-this.spent,
       measurements:{...this.totals},objectives:this.objectives.map(o => ({...o})) };
   }
   step(count = 1) {
     integer(count,0,3600,'Attempt step');
     for (let i=0; i<count && this.status === 'active'; i++) {
-      this.simulation.step();
+      this.#simulation.step();
       this.observe(true);
     }
   }
   intervene(input: ChallengeAction) {
     requireValue(this.status === 'active','This attempt has ended. Retry to start another.');
     requireValue(this.log.length < MAX_CHALLENGE_COMMANDS,'Attempt intervention limit reached (256).');
-    const sim = this.simulation;
+    const sim = this.#simulation;
     const action = validateAction(input,sim.world.terrain!.cells.length);
     const unit = this.definition.costs[action.tool];
     requireValue(unit !== undefined,'This tool is unavailable under this challenge’s rules.');
@@ -141,7 +153,7 @@ export class ChallengeSession {
   }
   evidence(): ChallengeEvidence {
     return { format:this.status === 'active' ? 'traittide-attempt' : 'traittide-challenge-result',version:1,attemptId:this.attemptId,
-      definition:this.definition,checkpoint:this.simulation.checkpoint(),commands:structuredClone(this.log),abandonedAt:this.abandonedAt,progress:this.progress() };
+      definition:this.definition,checkpoint:this.#simulation.checkpoint(),commands:structuredClone(this.log),abandonedAt:this.abandonedAt,progress:this.progress() };
   }
   static resume(input: unknown): ChallengeSession {
     const {session,mismatch} = replay(input);
@@ -187,6 +199,9 @@ export function validateChallengeEvidence(input: unknown): ChallengeEvidence {
   }
   integer(e.checkpoint?.tick,d.start.tick,d.start.tick+d.duration,'Evidence checkpoint tick');
   requireValue(Array.isArray(e.checkpoint?.commands) && e.checkpoint.commands.length <= 512+MAX_CHALLENGE_COMMANDS,'Evidence checkpoint intervention limit exceeded.');
+  requireValue(e.checkpoint.config?.simulation?.maxPopulation <= 512 && Array.isArray(e.checkpoint.agents) &&
+    e.checkpoint.agents.length <= 512 && Array.isArray(e.checkpoint.history) && e.checkpoint.history.length <= 700 &&
+    (e.checkpoint.genetics?.history?.length ?? 0) <= 700,'Evidence checkpoint exceeds challenge population or retained-sample limits.');
   const checkpoint = validateCheckpoint(e.checkpoint);
   requireValue(canonical(checkpoint) === canonical(e.checkpoint),'Evidence checkpoint contains unsupported or inconsistent fields.');
   return { ...e,definition,checkpoint,commands:structuredClone(e.commands),progress:structuredClone(e.progress) };
@@ -224,7 +239,7 @@ function replay(input: unknown) {
   const session = new ChallengeSession(original.definition,original.attemptId);
   let mismatch: string | null = null;
   for (const [index,c] of original.commands.entries()) {
-    const elapsed = session.simulation.tick-original.definition.start.tick;
+    const elapsed = session.tick-original.definition.start.tick;
     if (c.elapsed < elapsed || c.elapsed > original.checkpoint.tick-original.definition.start.tick) {
       mismatch = 'commands['+index+'].elapsed is outside the ordered replay.';
       break;
@@ -235,9 +250,9 @@ function replay(input: unknown) {
   }
   if (!mismatch) {
     const end = original.abandonedAt === null ? original.checkpoint.tick : original.definition.start.tick + original.abandonedAt;
-    if (end < session.simulation.tick) mismatch = 'The claimed stop precedes an accepted command.';
+    if (end < session.tick) mismatch = 'The claimed stop precedes an accepted command.';
     else {
-      session.step(end-session.simulation.tick);
+      session.step(end-session.tick);
       if (original.abandonedAt !== null) {
         try { session.abandon(); } catch { mismatch = 'Abandonment was recorded after a terminal outcome.'; }
       }

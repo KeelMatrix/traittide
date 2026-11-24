@@ -1,4 +1,5 @@
 import { MAX_WORLD_TICKS, validateCheckpoint, type WorldCheckpoint } from '../engine/Checkpoint';
+import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { environmentAtTick, type EnvironmentReading } from '../engine/Environment';
 import { HABITAT_TOOLS, type HabitatTool } from '../engine/HabitatEdit';
 import type { GeneratedTerrain } from '../engine/Terrain';
@@ -119,6 +120,7 @@ function validateSpec(spec: ChallengeSpec, start: WorldCheckpoint, base: Challen
   const seen = new Set<ChallengeMetric>();
   const available = (tool: ChallengeTool) => Math.floor(spec.budget / (spec.costs[tool] ?? Infinity));
   const plants = Math.min(1000,base.foodSites+available('plant')), cells = start.terrain!.cells.length;
+  const plantCapacity = start.food.reduce((sum,p) => sum+p.capacity,0);
   const introductions = available('introduce');
   const possiblePop = base.population > 0 || introductions > 0 ? cap : 0;
   const possiblePrey = base.prey > 0 || introductions > 0 ? possiblePop : 0;
@@ -126,7 +128,7 @@ function validateSpec(spec: ChallengeSpec, start: WorldCheckpoint, base: Challen
     speciesDiversity: Math.min(4,cap,base.speciesDiversity+introductions),
     livingFamilies: Math.min(cap,base.livingFamilies+(start.config.controllers.forager.id === 'heritable-forager' ? introductions : 0)),
     originalFamilies: base.originalFamilies, foodSites: plants,
-    foodEnergy: start.food.reduce((sum,p) => sum+p.capacity,0) + (plants-base.foodSites)*start.config.resources.capacity,
+    foodEnergy: plantCapacity + (plants-base.foodSites)*start.config.resources.capacity,
     crossings: Math.min(cells,base.crossings+available('crossing')),
     restoredCrossings: Math.min(start.terrain!.cells.filter(c => c === 'water').length,available('crossing')),
     sanctuaryCells:Math.min(cells,base.sanctuaryCells+available('sanctuary')),
@@ -139,10 +141,15 @@ function validateSpec(spec: ChallengeSpec, start: WorldCheckpoint, base: Challen
       (o.metric === 'foodEnergy' || Number.isSafeInteger(o.min)), METRIC_LABELS[o.metric] + ' minimum must be positive and at most ' + bounds[o.metric] + ' for this start and budget.');
     integer(o.holdTicks,0,spec.duration,'Continuous hold');
   }
-  const need = (metric: ChallengeMetric) => Math.max(0,(spec.objectives.find(o => o.metric === metric)?.min ?? 0) - base[metric]);
+  const goal = (metric: ChallengeMetric) => spec.objectives.find(o => o.metric === metric)?.min ?? 0;
+  const need = (metric: ChallengeMetric) => Math.max(0,goal(metric) - base[metric]);
   const cellsNeeded = Math.max(need('crossings'),need('restoredCrossings'));
+  const plantsNeeded = Math.max(need('foodSites'),Math.ceil((goal('foodEnergy')-plantCapacity)/start.config.resources.capacity));
+  const requiresLife = base.population === 0 && (goal('population') > 0 || goal('births') > 0);
+  const requiresPrey = base.prey === 0 && goal('prey') > 0;
+  const introduced = Math.max(need('speciesDiversity'),need('livingFamilies'),Number(requiresLife || requiresPrey));
   const costFloor = need('sanctuaryCells') * (spec.costs.sanctuary ?? 0) + cellsNeeded * (spec.costs.crossing ?? 0)
-    + need('foodSites') * (spec.costs.plant ?? 0) + Math.max(need('speciesDiversity'),need('livingFamilies')) * (spec.costs.introduce ?? 0);
+    + plantsNeeded * (spec.costs.plant ?? 0) + introduced * (spec.costs.introduce ?? 0);
   requireValue(costFloor <= spec.budget,'The minimum combined intervention cost exceeds the budget.');
   requireValue(canReachPhase(spec,start),'The required environmental phase cannot occur at a qualifying boundary.');
 }
@@ -163,6 +170,8 @@ export function createChallenge(source: WorldCheckpoint, spec: ChallengeSpec): C
     'This attempt could retain more than 700 metric samples. Shorten its duration or choose another start.');
   const start = validateCheckpoint(source);
   requireValue(start.terrain,'Choose a generated habitat for a challenge.');
+  const controllers = Object.fromEntries(BUILTIN_CONTROLLERS.map(c => [c.id,c.version]));
+  requireValue(canonical(start.controllerVersions) === canonical(controllers),'Frozen controller registry differs from the supported runtime.');
   requireValue(canonical(source) === canonical(start),'Frozen state contains inconsistent or unsupported fields.');
   const baseline = measure(start.agents,start.food,start.terrain,countCrossings(start.terrain),0,0,familyIds(start.agents));
   validateSpec(spec,start,baseline);
