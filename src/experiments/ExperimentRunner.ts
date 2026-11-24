@@ -1,3 +1,5 @@
+import { validateChronicle } from '../analytics/chronicleValidation';
+import { validateEnvironmentEvidence } from '../engine/Environment';
 import { Simulation, ENGINE_VERSION } from '../engine/Simulation';
 import { generateTerrain } from '../engine/Terrain';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
@@ -25,10 +27,11 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
   let value: unknown; try { value = JSON.parse(text); } catch { throw new Error('This file is not valid JSON.'); }
   if (value && typeof value === 'object' && 'format' in value && value.format === 'traittide-result') {
     const r = value as ExperimentResult, config = validateConfig(r.config);
-    if (r.version !== 1 || r.engineVersion !== ENGINE_VERSION) throw new Error('Result uses a different engine version. Import its configuration separately to start a new experiment.');
+    if (r.version !== 2 || r.engineVersion !== ENGINE_VERSION) throw new Error('Result uses a different engine version. Import its configuration separately to start a new experiment.');
     const worldId = config.world.habitat ? generateTerrain(config).id : undefined;
     if (r.worldId !== worldId) throw new Error('Generated world identity does not match the recorded recipe.');
     if (!Number.isInteger(r.ticks) || r.ticks < 0 || r.ticks > 1e7) throw new Error('Invalid result tick count.');
+    const environment = validateEnvironmentEvidence(r.environment, config, r.ticks);
     const versionEntries = Object.entries(requireObject(r.controllerVersions, 'Controller versions'));
     if (versionEntries.length > 1000) throw new Error('Too many controller versions in result.');
     const controllerVersions = Object.fromEntries(versionEntries.map(([id, version]) => {
@@ -63,7 +66,9 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
     if (!hereditary && r.genetics !== undefined) throw new Error('Genetics data requires the heritable-forager controller.');
     const genetics = hereditary ? validateGeneticsState(r.genetics, config, r.ticks, summary) : undefined;
     validateIntroductionEvidence(genetics, commands);
-    return { config, result: { format: 'traittide-result', version: 1, engineVersion: ENGINE_VERSION, controllerVersions, name: r.name, createdAt: r.createdAt, ticks: r.ticks, stateHash: r.stateHash, config, commands, summary, series, ...(genetics ? { genetics } : {}), ...(worldId ? { worldId } : {}) } };
+    if (worldId) validateChronicle(r.chronicle, { tick: r.ticks, config, commands, counters: summary.counters, genetics });
+    else if (r.chronicle !== undefined) throw new Error('Unexpected world chronicle in a classic result.');
+    return { config, result: { format: 'traittide-result', version: 2, environment, engineVersion: ENGINE_VERSION, controllerVersions, name: r.name, createdAt: r.createdAt, ticks: r.ticks, stateHash: r.stateHash, config, commands, summary, series, ...(genetics ? { genetics } : {}), ...(worldId ? { worldId, chronicle: structuredClone(r.chronicle!) } : {}) } };
   }
   return { config: validateConfig(value) };
 }

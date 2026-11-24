@@ -1,3 +1,4 @@
+import { biomeRegenerationFactor } from './Environment';
 import { Random } from './Random';
 import { SpatialIndex } from './SpatialIndex';
 import type { Agent, ExperimentConfig, Food, Obstacle, Vec2 } from './types';
@@ -109,10 +110,7 @@ export class World {
       && this.obstacleIndex.query(p.x, p.y, 45).every(o => hypot(o.x - p.x, o.y - p.y) >= o.radius + 6);
   }
   regenerationFactor(food: Food): number {
-    const t = this.terrain;
-    if (!t) return 1;
-    if (t.biome === 'drylands') return .45;
-    return terrainAt(t, food.x, food.y) === 'fertile' ? 1.25 : 1;
+    return biomeRegenerationFactor(this.terrain, food);
   }
   terrainObservation(position: Vec2, perception: number) {
     if (!this.terrain) return undefined;

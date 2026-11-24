@@ -1,9 +1,11 @@
+import type { ChronicleView, ChronicleEvidence } from '../analytics/Chronicle';
 import type { GeneticsMetrics, GeneticsState } from '../analytics/Genetics';
 import type { GeneticsResearchSnapshot } from '../analytics/ResearchSnapshot';
 import type { HabitatRecipe, TerrainKind } from './Terrain';
+import type { EnvironmentEvidence, EnvironmentMode, EnvironmentReading } from './Environment';
 import type { HabitatEdit } from './HabitatEdit';
 
-export const ENGINE_VERSION = '1.3.0';
+export const ENGINE_VERSION = '1.4.0';
 export const SPECIES = ['forager', 'cooperator', 'hunter', 'random'] as const;
 export type Species = typeof SPECIES[number];
 export type Behavior = 'searching' | 'foraging' | 'fleeing' | 'hunting' | 'resting' | 'sharing';
@@ -35,6 +37,7 @@ export interface AgentAction {
 export interface ControllerContext { random: () => number; parameters: Readonly<Record<string, number>> }
 export interface AgentController { readonly id: string; readonly version: string; decide(observation: AgentObservation, context: ControllerContext): AgentAction }
 export interface ExperimentConfig {
+  environment?: EnvironmentMode;
   version: 1 | 2; name: string; seed: number;
   world: { width: number; height: number; obstacles: number; habitat?: HabitatRecipe };
   simulation: { fixedDeltaTime: number; decisionInterval: number; sampleInterval: number; historyLimit: number; maxPopulation: number };
@@ -66,6 +69,8 @@ export interface WorldEvent extends Vec2 {
   agentId: number;
 }
 export interface SimulationSnapshot {
+  chronicle?: ChronicleView;
+  environment: EnvironmentReading;
   terrainRevision?: number;
   terrainId?: string;
   events?: WorldEvent[];
@@ -73,8 +78,10 @@ export interface SimulationSnapshot {
   metrics: Metrics; history: Metrics[]; genetics?: GeneticsMetrics; geneticsResearch?: GeneticsResearchSnapshot;
 }
 export interface ExperimentResult {
+  chronicle?: ChronicleEvidence;
+  environment: EnvironmentEvidence;
   worldId?: string;
-  format: 'traittide-result'; version: 1; engineVersion: string; controllerVersions: Record<string, string>;
+  format: 'traittide-result'; version: 2; engineVersion: string; controllerVersions: Record<string, string>;
   name: string; createdAt: string; config: ExperimentConfig; commands: ExternalCommand[];
   ticks: number; summary: Metrics; series: Metrics[]; stateHash: string; genetics?: GeneticsState;
 }

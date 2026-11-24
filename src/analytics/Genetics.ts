@@ -101,15 +101,18 @@ export class GeneticsTracker {
     record.extinctAtTick = null;
   }
 
-  /** Call once when an agent leaves the living population. */
-  onDeath(agent: Agent, tick: number): void {
-    if (!isHeritable(agent)) return;
+  hasLineage(id: number): boolean { return this.records.has(id); }
+
+  /** Return true at the death that ends a lineage. Call once when an agent leaves the living population. */
+  onDeath(agent: Agent, tick: number): boolean {
+    if (!isHeritable(agent)) return false;
     const record = this.records.get(lineageOf(agent));
     if (!record || record.living < 1) throw new Error(`Cannot remove agent ${agent.id} from an empty or unknown lineage.`);
     this.deaths++;
     record.deaths++;
     record.living--;
     if (record.living === 0) record.extinctAtTick = tick;
+    return record.living === 0;
   }
 
   /** Welford population variance (divide by N), in stable living-agent order.

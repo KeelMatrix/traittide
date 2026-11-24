@@ -1,3 +1,4 @@
+import { environmentMode } from '../engine/Environment';
 import { SPECIES, type ExperimentConfig, type LiveParameters } from '../engine/types';
 import { validateEvolvedParameters } from '../evolution/Genome';
 import { validateGeneticsParameters } from '../evolution/HereditaryGenetics';
@@ -53,6 +54,7 @@ export function validateConfig(input: unknown): ExperimentConfig {
     resources: { count: number(r.count, 'resources.count', 0, 5000, true), capacity: number(r.capacity, 'resources.capacity', 1, 200), regeneration: number(r.regeneration, 'resources.regeneration', 0, 10) },
     controllers: {} as ExperimentConfig['controllers'],
   };
+  if (c.environment !== undefined && environmentMode(c.environment) === 'seasonal') result.environment = 'seasonal';
   if (w.habitat !== undefined) {
     const habitat = record(w.habitat, 'world.habitat');
     if (Object.keys(habitat).some(k => k !== 'biome' && k !== 'version')) throw new Error('Unknown habitat generator setting.');

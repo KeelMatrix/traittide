@@ -8,7 +8,7 @@ import { Simulation } from '../engine/Simulation';
 import { livingWorldConfig } from '../experiments/livingWorld';
 
 function livingFixture() {
-  const config = livingWorldConfig('meadow', 24);
+  const config = livingWorldConfig('meadow', 24, 'constant');
   Object.assign(config.world, { width: 240, height: 240, obstacles: 2 });
   Object.assign(config.agents, { population: 8, hunterRatio: 0, cooperativeRatio: 0, randomRatio: 0,
     reproductionThreshold: 60, maxAge: 18, metabolism: 0.2 });

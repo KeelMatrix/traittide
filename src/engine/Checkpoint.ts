@@ -1,3 +1,6 @@
+import type { ChronicleState } from '../analytics/Chronicle';
+import { validateChronicle } from '../analytics/chronicleValidation';
+import { validateEnvironmentState, type EnvironmentState } from './Environment';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import type { GeneticsState } from '../analytics/Genetics';
 import { collectMetrics } from '../analytics/Metrics';
@@ -19,7 +22,9 @@ export const MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024;
 export const MAX_WORLD_TICKS = 10_000_000;
 /** Library keys, save revisions, names and camera state belong to the browser library. */
 export interface WorldCheckpoint {
-  format: 'traittide-world'; version: 1; engineVersion: string; geneticsVersion: string;
+  chronicle: ChronicleState | null;
+  environment: EnvironmentState;
+  format: 'traittide-world'; version: 2; engineVersion: string; geneticsVersion: string;
   controllerVersions: Record<string, string>; worldId: string;
   initialConfig: ExperimentConfig; config: ExperimentConfig; terrain: GeneratedTerrain | null;
   tick: number; nextAgentId: number; nextFoodId: number; nextObstacleId: number; randomState: number;
@@ -210,11 +215,12 @@ function validateEntities(cp: WorldCheckpoint): void {
 
 /** Validate and detach data from a worker, disk, or file before publishing a replacement world. */
 export function validateCheckpoint(input: unknown, controllers: readonly AgentController[] = BUILTIN_CONTROLLERS): WorldCheckpoint {
-  shape(input, 'format version engineVersion geneticsVersion controllerVersions worldId initialConfig config terrain tick nextAgentId nextFoodId nextObstacleId randomState agents food obstacles actions counters history genetics events commands');
   const cp = input as WorldCheckpoint;
-  check(cp.format === 'traittide-world' && cp.version === 1 && cp.engineVersion === ENGINE_VERSION && cp.geneticsVersion === GENETICS_VERSION, 'unsupported checkpoint or engine version');
+  check(cp && cp.format === 'traittide-world' && cp.version === 2 && cp.engineVersion === ENGINE_VERSION && cp.geneticsVersion === GENETICS_VERSION, 'unsupported checkpoint or engine version');
+  shape(input, 'format version engineVersion geneticsVersion controllerVersions worldId initialConfig config terrain chronicle tick environment nextAgentId nextFoodId nextObstacleId randomState agents food obstacles actions counters history genetics events commands');
   const initialConfig = validateConfig(cp.initialConfig), config = validateConfig(cp.config);
   count(cp.tick, MAX_WORLD_TICKS, 'tick'); count(cp.randomState, 0xffff_ffff, 'ecology random state');
+  const environment = validateEnvironmentState(cp.environment, config, cp.tick);
   count(cp.nextAgentId, Number.MAX_SAFE_INTEGER, 'creature allocator', 1);
   count(cp.nextFoodId, Number.MAX_SAFE_INTEGER, 'resource allocator');
   count(cp.nextObstacleId, Number.MAX_SAFE_INTEGER, 'rock allocator');
@@ -285,7 +291,9 @@ export function validateCheckpoint(input: unknown, controllers: readonly AgentCo
     }), 'genetic records disagree with living creatures');
   } else check(cp.genetics === null, 'unexpected genetics');
   // Preserve deterministic insertion order and never retain caller-owned entity arrays.
-  const clean = { ...cp, config, initialConfig, commands, genetics, history };
+  if (config.world.habitat) validateChronicle(cp.chronicle, { tick: cp.tick, config, commands, counters: c, genetics }, cp.agents);
+  else check(cp.chronicle === null, 'unexpected chronicle outside a generated habitat');
+  const clean = { ...cp, config, initialConfig, environment, commands, genetics, history };
   checkSize(JSON.stringify(clean));
   return structuredClone(clean);
 }
