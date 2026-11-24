@@ -6,7 +6,7 @@ The definition fixes the objectives, their measured baselines, duration, budget,
 
 ## Reading an objective
 
-Every objective has a minimum and a continuous hold in elapsed ticks. The underlying measurements are engine quantities.
+Every objective has a minimum and a continuous hold in elapsed ticks. To express a hold or deadline in simulated seconds, multiply its ticks by the starting world's `config.simulation.fixedDeltaTime`. The underlying measurements are engine quantities.
 
 | Quantity | Measurement at this boundary |
 | --- | --- |
@@ -45,6 +45,8 @@ Inspection, camera controls, playback speed and pausing are free. Measured attem
 | Challenge result, version 1 | The completed or abandoned attempt, including its final checkpoint and terminal measurements. An abandonment records its elapsed tick separately from the claimed outcome. |
 
 Engine 1.4.0, challenge rules version 1 and checkpoint schema 2 are required. A compact deterministic ID indexes a definition. Comparisons also check the entire canonical frozen start and rules. Equal titles or seeds do not establish comparability. Changing a title alone preserves comparability. Changing the terrain, tick, inherited population, even an unused allowed tool price, or any objective changes the underlying comparison.
+
+The recalibrated curated cards produce new identities. Imported files still supply their own complete start and rules. For example, checking a previously exported Meadow refuge result evaluates the population or food objective specified in that file. Loading a title from the current card catalog is never part of verification.
 
 Verification restores the frozen checkpoint and replays only the attempt's accepted actions and elapsed ticks. It recomputes every debit, streak, environmental check and outcome. The original and recomputed evidence remain available separately. A mismatch identifies the first differing field or rejected action. Verification includes the entire ending checkpoint, including hidden decision caches, RNG and chronicle. Resuming verifies the saved evidence and continues the reconstructed boundary state. This does not require replaying any ticks preceding the frozen start.
 

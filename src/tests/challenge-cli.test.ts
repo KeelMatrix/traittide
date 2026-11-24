@@ -16,7 +16,7 @@ describe('bounded rescue CLI', () => {
     expect(cli('definition','--scenario','meadow-refuge','--output',start).status).toBe(0);
     const valid=cli('validate','--input',start);
     expect(JSON.parse(valid.stdout)).toMatchObject({validStructure:true,format:'traittide-challenge'});
-    writeFileSync(plan,JSON.stringify([{elapsed:0,action:{tool:'plant',cells:[110]}}]));
+    writeFileSync(plan,JSON.stringify([{elapsed:0,action:{tool:'plant',cells:[181]}}]));
     expect(cli('run','--input',start,'--plan',plan,'--ticks','4','--output',mid).status).toBe(0);
     const original=readFileSync(mid,'utf8');
     expect(JSON.parse(original).progress.status).toBe('active');
@@ -28,7 +28,7 @@ describe('bounded rescue CLI', () => {
     expect(checked.matched).toBe(true);
     expect(checked.recomputed).toEqual(checked.original);
     const claim:ChallengeEvidence=checked.original;
-    expect(claim.progress).toMatchObject({status:'succeeded',elapsed:8,spent:2});
+    expect(claim.progress).toMatchObject({status:'succeeded',elapsed:100,spent:2});
     claim.progress.measurements.foodEnergy+=1;
     const edited=at('altered.json');
     writeFileSync(edited,JSON.stringify(claim));
@@ -46,8 +46,8 @@ describe('bounded rescue CLI', () => {
     expect(readFileSync(path,'utf8')).toBe('untouched');
     const huge=at('oversized.json');
     writeFileSync(huge,Buffer.alloc(12*1024*1024+1));
-    for(const args of [['verify','--input',huge],['run','--scenario','meadow-refuge','--ticks','76'],
-      ['run','--scenario','lean-season','--variant-seed','5','--solution'], ['list','--ticks','1']]) {
+    for(const args of [['verify','--input',huge],['run','--scenario','meadow-refuge','--ticks','101'],
+      ['run','--scenario','lean-season','--variant-seed','5','--solution'], ['run','--scenario','open-shore','--alternative','--shortfall'], ['list','--ticks','1']]) {
       const rejected=cli(...args);
       expect(rejected.status).toBe(1);
       expect(rejected.stderr).toContain('TraitTide challenge:');
@@ -59,6 +59,9 @@ describe('bounded rescue CLI', () => {
     const solved=cli('run','--scenario','lean-season','--solution');
     expect(solved.status).toBe(0);
     expect(JSON.parse(solved.stdout).progress).toMatchObject({status:'succeeded',elapsed:120,remaining:0});
+    const planted=cli('run','--scenario','lean-season','--alternative');
+    expect(planted.status).toBe(0);
+    expect(JSON.parse(planted.stdout).progress).toMatchObject({status:'succeeded',remaining:1,measurements:{originalFamilies:3}});
     const left=cli('run','--scenario','lean-season','--abandon','--ticks','4');
     const abandoned=JSON.parse(left.stdout);
     expect(abandoned.progress).toMatchObject({status:'abandoned',elapsed:4,remaining:5});

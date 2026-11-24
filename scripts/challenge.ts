@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ChallengeSession, MAX_CHALLENGE_BYTES, MAX_CHALLENGE_COMMANDS, parseChallengeFile, verifyChallenge } from '../src/challenges/Challenge';
-import { curatedShortfall, curatedSolution, type PlannedIntervention } from '../src/challenges/curatedSolutions';
+import { curatedAlternative, curatedShortfall, curatedSolution, type PlannedIntervention } from '../src/challenges/curatedSolutions';
 import { createScenario, CURATED_SCENARIOS, scenarioCard } from '../src/challenges/scenarios';
 import { readBoundedFile } from './boundedFile';
 
@@ -12,15 +12,15 @@ const help = `TraitTide rescue challenges
   list
   definition --scenario KEY [--variant-seed N]
   validate --input FILE
-  run (--scenario KEY [--variant-seed N] | --input FILE) [--ticks N] [--plan FILE | --solution | --shortfall] [--abandon]
+  run (--scenario KEY [--variant-seed N] | --input FILE) [--ticks N] [--plan FILE | --solution | --alternative | --shortfall] [--abandon]
   verify --input FILE
 
 Every command writes JSON to stdout. Use --output NEWFILE to keep a copy.
 Run accepts a frozen definition or a verified unfinished attempt. It advances
 at most N additional ticks (default: remaining deadline). Plans are arrays of
-{ "elapsed": 0, "action": { "tool": "plant", "cells": [110] } }. Entries use
+{ "elapsed": 0, "action": { "tool": "plant", "cells": [181] } }. Entries use
 attempt-relative ticks, in execution order. Cells are zero-based row-major IDs.
---solution and --shortfall run the successful and insufficient curated plans. --abandon
+--solution, --alternative and --shortfall run recorded curated plans. --abandon
 ends an active attempt after the requested ticks (zero by default).
 Verify returns original and recomputed evidence. Exit 2 means a replay mismatch.
 `;
@@ -48,7 +48,7 @@ async function planFromFile(path: string): Promise<PlannedIntervention[]> {
 async function main() {
   const { positionals, values, tokens } = parseArgs({ allowPositionals: true, tokens: true, options: {
     scenario: { type: 'string' }, 'variant-seed': { type: 'string' }, ticks: { type: 'string' }, input: { type: 'string' },
-    output: { type: 'string' }, plan: { type: 'string' }, solution: { type: 'boolean' }, shortfall: { type: 'boolean' },
+    output: { type: 'string' }, plan: { type: 'string' }, solution: { type: 'boolean' }, alternative: { type: 'boolean' }, shortfall: { type: 'boolean' },
     abandon: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) { process.stdout.write(help); return; }
@@ -56,13 +56,14 @@ async function main() {
   if (new Set(options).size !== options.length) throw new Error('Provide each option only once.');
   const command = positionals[0];
   const allowed: Record<string, string[]> = { list: [], definition: ['scenario','variant-seed'], validate: ['input'],
-    run: ['scenario','variant-seed','input','plan','ticks','solution','shortfall','abandon'], verify: ['input'] };
+    run: ['scenario','variant-seed','input','plan','ticks','solution','alternative','shortfall','abandon'], verify: ['input'] };
   if (positionals.length !== 1 || !Object.hasOwn(allowed,command)) throw new Error('Choose list, definition, validate, run or verify. See --help.');
   if (options.some(o => o !== 'output' && !allowed[command].includes(o))) throw new Error('Unsupported option for ' + command + '.');
   for (const value of Object.values(values)) if (typeof value === 'string' && !value.trim()) throw new Error('Option values cannot be empty.');
   if (values['variant-seed'] !== undefined && !values.scenario) throw new Error('--variant-seed requires --scenario.');
-  if ([values.solution, values.shortfall, values.plan].filter(Boolean).length > 1) throw new Error('Choose only one intervention plan.');
-  if ((values.solution || values.shortfall) && (!values.scenario || values['variant-seed'] !== undefined)) throw new Error('Recorded plans require an unchanged curated scenario.');
+  const recorded = values.solution ? curatedSolution : values.alternative ? curatedAlternative : values.shortfall ? curatedShortfall : undefined;
+  if ([values.solution, values.alternative, values.shortfall, values.plan].filter(Boolean).length > 1) throw new Error('Choose only one intervention plan.');
+  if (recorded && (!values.scenario || values['variant-seed'] !== undefined)) throw new Error('Recorded plans require an unchanged curated scenario.');
   if (command === 'run' && Boolean(values.scenario) === Boolean(values.input)) throw new Error('Choose exactly one of --scenario and --input.');
   if (command === 'definition' && !values.scenario) throw new Error('Definition requires --scenario.');
   if ((command === 'validate' || command === 'verify') && !values.input) throw new Error(command + ' requires --input.');
@@ -90,8 +91,7 @@ async function main() {
       const end = start + ticks;
       let plan: PlannedIntervention[] = [];
       if (values.plan) plan = await planFromFile(values.plan);
-      if (values.solution) plan = curatedSolution(card!.key);
-      if (values.shortfall) plan = curatedShortfall(card!.key);
+      if (recorded) plan = recorded(card!.key);
       for (const row of plan) {
         if (row.elapsed < start || row.elapsed > end) throw new Error('Plan entry outside the requested run interval.');
         session.step(row.elapsed - session.progress().elapsed);
