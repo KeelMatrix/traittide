@@ -24,6 +24,7 @@ for (const screen of [{ name: 'laptop', width: 1280, height: 800 }, { name: 'nar
     await capture(page,info,'first-'+screen.name);
     await button(page,'Start this world').press('Enter');
     await expect(button(page,'Save world')).toBeInViewport();
+    await expect(button(page,'Inspect a creature')).toBeInViewport();
     await button(page,'Pause simulation').click();
     await button(page,'Inspect a creature').click();
     await page.getByLabel('Creature name').fill('Pip');

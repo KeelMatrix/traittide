@@ -41,8 +41,13 @@ test('intro rescue retains failure, resumes a paid intervention and verifies a p
   await expect(page.getByTestId('rescue-elapsed')).toHaveText('0');
   await completeNow(page);
   await expect(page.getByRole('heading',{name:'Deadline reached'})).toBeFocused();
+  const debrief = page.getByRole('region',{name:'Deadline reached'});
+  await expect(debrief).toContainText('Unmet · 4 living · minimum 5');
+  await expect(debrief).toContainText('Held 0 s · required 3 s');
+  await expect(debrief).toContainText('0 credits spent · 4 left');
   const failed = await download<ChallengeEvidence>(page,info,'Export result','failed.json');
   expect(failed.value.progress.status).toBe('failed');
+  expect(failed.value.progress.measurements.population).toBe(4);
   await button(page,'Retry').press('Enter');
   await button(page,'Plant food').click();
   await page.getByText('Choose a cell by number',{exact:true}).click();

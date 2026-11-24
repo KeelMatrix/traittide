@@ -196,7 +196,7 @@ function SelectedCreature({ agent, snapshot, journal, onJournalChange, onFamily,
       <button ref={followButton} className="lw-secondary" aria-pressed={follow} disabled={editing} onClick={onFollow}><LocateFixed size={15}/>{follow ? 'Stop following' : 'Follow creature'}</button>
       {population > 1 && <button className="lw-link lw-next" onClick={onNext}>Next creature <ArrowRight size={13}/></button>}
     </> : <><p>{selectedId !== null ? death?.kind === 'death' ? 'Died of ' + death.cause + ' at tick ' + death.tick + '.' : 'This creature is no longer living. Its death details are unavailable.' : population === 0 ? 'No living creatures remain in this world.' : 'Select a creature on the map to see its current behavior, energy and family.'}</p>
-      <button className="lw-secondary" disabled={!population} onClick={() => { focusAfterInspect.current = true; onInspect(); }}><LocateFixed size={15}/> Inspect a creature</button></>}
+      {selectedId !== null && population > 0 && <button className="lw-secondary" onClick={() => { focusAfterInspect.current = true; onInspect(); }}><LocateFixed size={15}/> Choose a living creature</button>}</>}
     {selectedId !== null && <BookmarkControl id={selectedId} subject="creature" journal={journal} onJournalChange={onJournalChange}/>}
     {lineage != null && <button className="lw-link lw-family-link" onClick={() => onFamily(lineage)}>Inspect family <ArrowRight size={14}/></button>}
   </section>;
@@ -222,6 +222,10 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
     setPlace(null);
     onSelect(id);
     observer.current?.focus();
+  }
+  function firstCreature() {
+    const first = snapshot.agents.find(agent => agent.species === 'forager') ?? snapshot.agents[0];
+    if (first) inspectCreature(first.id);
   }
   const heading = useRef<HTMLHeadingElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -263,6 +267,8 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
     <div className="lw-layout"><section className="lw-map-card lw-live-map" ref={map} tabIndex={-1} aria-label="Living habitat">
       <div className="lw-map-toolbar"><button ref={editButton} className="lw-secondary" disabled={editor.busy} aria-pressed={!!status.editing} onClick={status.editing ? editor.leave : editor.enter}>
         <Paintbrush size={15}/>{status.editing ? 'Done editing' : 'Edit habitat'}</button>
+        {!status.editing && <button className="lw-secondary" aria-controls="living-creature-notes" disabled={selectedId === null && !metrics.population}
+          onClick={selectedId === null ? firstCreature : () => observer.current?.focus()}><LocateFixed size={15}/>{selectedId === null ? 'Inspect a creature' : 'Creature notes'}</button>}
         {status.editing && <span>Editing at tick {snapshot.tick}</span>}
       </div>
       <SimulationViewport selectedId={selectedId} highlightedLineageId={selectedFamilyId} onSelect={onSelect} follow={follow} onFollow={onFollow} editor={editor.map} recordedPlace={place}/>
@@ -285,13 +291,13 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
       {status.editing && <HabitatCreator editor={editor} status={status} snapshot={snapshot}/>}
       {editor.feedback && (status.editing || editor.feedback.error) && <p className={editor.feedback.error ? 'lw-edit-error' : 'lw-edit-feedback'} role={editor.feedback.error ? 'alert' : 'status'}>{editor.feedback.text}</p>}
       <Bookmarks journal={journal} onSelect={inspectCreature} onSelectFamily={inspectFamily}/>
-      <div ref={observer} tabIndex={-1}>{(!status.editing || editor.mode === 'inspect') && <SelectedCreature agent={selected} snapshot={snapshot} journal={journal} onJournalChange={onJournalChange} onFamily={inspectFamily} selectedId={selectedId} population={metrics.population} follow={follow} editing={status.editing} onFollow={() => onFollow(!follow)}
+      <div ref={observer} id="living-creature-notes" tabIndex={-1}>{(!status.editing || editor.mode === 'inspect') && <SelectedCreature agent={selected} snapshot={snapshot} journal={journal} onJournalChange={onJournalChange} onFamily={inspectFamily} selectedId={selectedId} population={metrics.population} follow={follow} editing={status.editing} onFollow={() => onFollow(!follow)}
         onNext={() => {
           const index = snapshot.agents.findIndex(agent => agent.id === selectedId);
           const next = snapshot.agents[(index + 1) % snapshot.agents.length];
           if (next) onSelect(next.id);
         }}
-        onInspect={() => onSelect(snapshot.agents.find(agent => agent.species === 'forager')?.id ?? snapshot.agents[0]?.id ?? null)}/>}</div>
+        onInspect={firstCreature}/>}</div>
       <div ref={family} tabIndex={-1}>{selectedFamilyId !== null && <FamilyRecord key={selectedFamilyId} id={selectedFamilyId} snapshot={snapshot}
         selectedId={selectedId} journal={journal} onJournalChange={onJournalChange} onInspect={inspectCreature} onClose={() => onSelectFamily(null)}/>}</div>
       {latestEvent && <p className="lw-event">At tick {latestEvent.tick}, creature #{latestEvent.agentId} {eventNames[latestEvent.kind]}.</p>}
