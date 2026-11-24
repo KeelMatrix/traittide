@@ -31,7 +31,7 @@ Actions contain steering, throttle, a behavior label, optional target/eat/attack
 | Mechanic | Rule |
 | --- | --- |
 | Initial reserves | Seeded uniform 65–105 energy per initial agent; maximum 140 for foragers/cooperators/random walkers, 165 for hunters |
-| Regeneration | Each source receives `regeneration × dt`, capped at its configured capacity. This is external energy input. |
+| Regeneration | Each source receives `base rate × ground factor × seasonal factor × local event factor × dt`, capped at its capacity. A classic constant world uses a factor of one for each modifier. This regrowth adds external energy. |
 | Maintenance | Every living movement-phase agent loses `metabolism × dt`, including resting agents. |
 | Movement | Lose `0.015 × actual displacement` energy. |
 | Eating | Non-hunters within 10 units transfer `min(source energy, 24 × dt, remaining reserve capacity)` from a source to themselves. |
@@ -82,7 +82,9 @@ History is a bounded sliding window. Summary counters cover the whole run even w
 
 ## Determinism and exports
 
-Mulberry32 supplies every engine/policy random value. Heritable mode adds an independent Mulberry32 stream seeded by `(seed ^ 0x9e3779b9) >>> 0` for founder genomes and birth mutation, preserving ecological initialization. Entity creation, decisions, spatial traversal, sorting, and interactions use stable ordering. State-affecting 2D math uses fixed arithmetic routines to avoid observed native trigonometric differences between Node and Chromium. Rendering uses its own interpolation and native Canvas math; neither changes engine state.
+Mulberry32 supplies every engine/policy random value. Heritable mode adds an independent Mulberry32 stream seeded by `(seed ^ 0x9e3779b9) >>> 0` for founder genomes and birth mutation, preserving ecological initialization. Seasonal worlds use a third stream seeded by `(seed ^ 0x73a9d44b) >>> 0` to choose a quadrant at dry-spell onset. All streams resume from checkpoint state. [Seasonal mechanics and measurements](ENVIRONMENT.md)
+
+Entity creation, decisions, spatial traversal, sorting, and interactions use stable ordering. State-affecting 2D math uses fixed arithmetic routines to avoid observed native trigonometric differences between Node and Chromium. Rendering uses its own interpolation and native Canvas math; neither changes engine state.
 
 An environment command with tick `T` applies after exactly `T` completed ticks and before the next tick. Multiple commands at the same tick retain recorded order. Commands at the final tick are applied before final summary/fingerprint capture. Pause, speed, pan, zoom, selection, and rendering frequency do not alter physical rules, so they do not need entries in the command log.
 
