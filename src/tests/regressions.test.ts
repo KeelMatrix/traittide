@@ -262,6 +262,28 @@ describe('actual simulation worker protocol', () => {
     expect(state().status).toMatchObject({ paused: true, speed: 2 });
   });
 
+  it('parks a personal worker without changing its revision, decisions or edit history', () => {
+    const config = livingWorldConfig('wetlands', 24);
+    send({ type: 'reset', config });
+    send({ type: 'step' });
+    send({ type: 'beginEdit', requestId: 1 });
+    send({ type: 'edit', edit: { tool: 'sanctuary', cells: [5] }, requestId: 2 });
+    const previous = state();
+    send({ type: 'park', capture: true, requestId: 3 });
+    const saved = messages.at(-1);
+    expect(saved?.type).toBe('checkpoint');
+    send({ type: 'init', config });
+    send({ type: 'step' });
+    send({ type: 'undo', requestId: 4 });
+    expect(messages.at(-1)).toMatchObject({ type: 'error', requestId: 4 });
+    vi.advanceTimersByTime(60000);
+    expect(vi.getTimerCount()).toBe(0);
+    send({ type: 'unpark', requestId: 5 });
+    expect(state()).toMatchObject({ revision: previous.revision, epoch: previous.epoch, status: { paused: true, editing: true, canUndo: true } });
+    send({ type: 'checkpoint', requestId: 6 });
+    expect(messages.at(-1)).toEqual({ ...saved, requestId: 6 });
+  });
+
   it('matches headless execution including terminal-tick changes and export', () => {
     const config = smallConfig(12);
     const commands: ExternalCommand[] = [

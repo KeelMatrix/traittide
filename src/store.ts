@@ -44,9 +44,11 @@ function dispose(session: Session, failure?: string) {
   rejectPending(session, failure ?? 'Simulation worker closed.');
   update({ connection: failure ? 'failed' : 'stopped', error: failure ?? null, status: IDLE });
 }
+let challengeOwnsWorkspace = false;
 let cancelCandidate: (() => void) | undefined;
 export function cancelWorldRestore(): void { cancelCandidate?.(); }
 export function stopWorker(): void {
+  challengeOwnsWorkspace = false;
   cancelWorldRestore();
   if (current) dispose(current);
 }
@@ -78,7 +80,7 @@ function connect(session: Session) {
   };
 }
 export function startWorker(config: ExperimentConfig = DEFAULT_CONFIG, paused = false): () => void {
-  if (current) return () => {};
+  if (current || challengeOwnsWorkspace) return () => {};
   cancelWorldRestore();
   let session: Session;
   try { session = makeSession(); }
@@ -93,6 +95,7 @@ export function startWorker(config: ExperimentConfig = DEFAULT_CONFIG, paused = 
 
 // Keep the live worker until the candidate publishes its validated, paused world.
 export function restoreWorld(checkpoint: WorldCheckpoint, tracking?: StoryTracking): Promise<void> {
+  if (challengeOwnsWorkspace) return Promise.reject(new Error('Leave challenges before opening a personal world.'));
   cancelWorldRestore();
   return new Promise((resolve, reject) => {
     const candidate = makeSession();
@@ -134,6 +137,7 @@ export function restoreWorld(checkpoint: WorldCheckpoint, tracking?: StoryTracki
   });
 }
 export function send(command: WorkerCommand): boolean {
+  if (challengeOwnsWorkspace && command.type !== 'park' && command.type !== 'unpark') return false;
   const session = current;
   if (!session || state.connection !== 'ready') {
     update({ error: 'Simulation worker unavailable. Restart the worker to continue.' });
@@ -166,7 +170,7 @@ export function subscribeSimulation(callback: () => void): () => void {
 }
 export function useSimulation(): Store { return useSyncExternalStore(subscribeSimulation, getStore); }
 export function clearError(): void { update({ error: null }); }
-function request(command: EditorCommand | { type: 'export' | 'checkpoint' }): Promise<Reply> {
+function request(command: EditorCommand | { type: 'export' | 'checkpoint' | 'unpark' } | { type: 'park'; capture: boolean }): Promise<Reply> {
   const session = current;
   if (!session || state.connection !== 'ready') return Promise.reject(new Error('Simulation worker unavailable.'));
   if (session.pending.size >= 4) return Promise.reject(new Error('Too many pending simulation requests.'));
@@ -180,7 +184,7 @@ function request(command: EditorCommand | { type: 'export' | 'checkpoint' }): Pr
       else resolve(reply!);
     }
     session.pending.set(id, { finish });
-    send({ ...command, requestId: id });
+    if (!send({ ...command, requestId: id })) finish(new Error('The personal session is unavailable.'));
   });
 }
 export async function exportResult(): Promise<ExperimentResult> {
@@ -206,4 +210,30 @@ export const redoHabitatEdit = () => edit({ type: 'redo' });
 export function onBatchComplete(callback: (r: ExperimentResult) => void): () => void {
   completed.add(callback);
   return () => { completed.delete(callback); };
+}
+
+
+// Keep the original worker and its exact personal revision, journal and paused edit history.
+// Only the challenge worker can advance while the challenge workspace is open.
+export async function parkPersonalSession(capture: boolean): Promise<WorldCheckpoint | undefined> {
+  if (challengeOwnsWorkspace || state.connection === 'starting') throw new Error('Wait for the current session to finish opening.');
+  if (capture && (!current || !state.terrain)) throw new Error('Open a living habitat before creating its challenge.');
+  challengeOwnsWorkspace = true;
+  cancelWorldRestore();
+  try {
+    if (!current) return undefined;
+    const reply = await request({ type: 'park', capture });
+    if (reply.type === 'checkpoint' && capture) return reply.checkpoint;
+    if (reply.type !== 'ack' || capture) throw new Error('The personal world did not acknowledge suspension.');
+    return undefined;
+  } catch (error) {
+    await releasePersonalSession();
+    throw error;
+  }
+}
+export async function releasePersonalSession(): Promise<void> {
+  if (!challengeOwnsWorkspace) return;
+  try {
+    if (current) await request({ type: 'unpark' });
+  } finally { challengeOwnsWorkspace = false; }
 }

@@ -20,6 +20,8 @@ export type WorkerCommand = (
   | { type: 'restore'; checkpoint: WorldCheckpoint; tracking?: StoryTracking }
   | ({ type: 'trackStories' } & StoryTracking)
   | { type: 'inactive' }
+  | { type: 'park'; capture: boolean; requestId: number }
+  | { type: 'unpark'; requestId: number }
   | { type: 'export' | 'checkpoint'; requestId: number }
   | { type: 'batch'; config: ExperimentConfig; ticks: number; commands?: ExternalCommand[] }
 ) & { job?: number };

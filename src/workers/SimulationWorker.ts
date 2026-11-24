@@ -12,7 +12,7 @@ let lastTime = performance.now(), lastPublish = 0, perfTime = performance.now(),
 let batchRemaining = 0, batchTarget = 0, commands: ExternalCommand[] = [], commandIndex = 0;
 let timer: ReturnType<typeof setTimeout> | undefined, job: number | undefined;
 let sentTerrain: Simulation['world']['terrain'];
-let revision = 0, editing = false;
+let revision = 0, editing = false, parked = false;
 let observation: StoryTracking | undefined;
 const history = new PausedHabitatHistory();
 function closeEditor() { editing = false; history.clear(); }
@@ -40,6 +40,10 @@ function step(): void {
 scope.onmessage = ({ data }) => {
   const replacing = data.type === 'init' || data.type === 'reset' || data.type === 'restore' || data.type === 'batch';
   if (!replacing && data.job !== job) return;
+  if (parked && data.type !== 'unpark') {
+    if ('requestId' in data) send({ type: 'error', requestId: data.requestId, message: 'The personal session is paused for challenges.' });
+    return;
+  }
   job = data.job;
   try {
     if (data.type === 'init' || data.type === 'reset' || data.type === 'batch' || data.type === 'restore') {
@@ -60,7 +64,16 @@ scope.onmessage = ({ data }) => {
         send({ type: 'complete', result: sim.result() });
       }
     } else if (sim && clock) {
-      if (data.type === 'trackStories') {
+      if (data.type === 'park') {
+        if (batchRemaining) throw new Error('Finish or stop the Lab run before opening challenges.');
+        clock.setPaused(true); tps = 0; tickMs = 0; parked = true;
+        publish();
+        if (data.capture) send({ type: 'checkpoint', requestId: data.requestId, checkpoint: sim.checkpoint(), revision });
+        else send({ type: 'ack', requestId: data.requestId });
+        return;
+      } else if (data.type === 'unpark') {
+        parked = false; lastTime = performance.now();
+      } else if (data.type === 'trackStories') {
         sim.trackStories(data.creatureIds, data.familyIds);
         observation = { creatureIds: data.creatureIds, familyIds: data.familyIds };
       } else if (data.type === 'inactive') {
