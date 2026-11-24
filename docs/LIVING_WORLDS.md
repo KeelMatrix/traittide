@@ -60,9 +60,10 @@ The library uses IndexedDB on the current browser origin. Changing browser profi
 | Checkpoint or checkpoint import | 16 MiB of UTF-8 JSON |
 | Display name | 1–80 characters |
 | Habitat terrain and fixtures | 8,192 cells, 80 rocks, 1,000 active food plants |
-| Creatures | The configured population cap (216 for beginner worlds) and 4,096 lifetime introductions |
+| Creatures | Configured cap up to 10,000 living creatures (216 for beginner worlds), 4,096 lifetime introductions |
 | Observations | Configured metric history (up to 5,000 samples), up to 96 recent visual events |
 | Intervention record | 10,000 ordered commands |
+| World lifetime | 10,000,000 ticks. Playback pauses at the limit and the world remains available for export. |
 
 ## Recipe, report and replay
 
@@ -76,7 +77,7 @@ Classic Lab recipes use configuration version 1. Generated recipes require versi
 | World checkpoint | Continue the living population directly, with both random streams, current terrain, inherited traits, decision caches and observations. |
 | Experiment result | Inspect recorded measurements or recompute them from the recipe, the ordered interventions and the tick horizon. A matching fingerprint alone cannot authenticate the measurements. |
 
-Use **Export world** for a resumable checkpoint and **Export result** for research evidence. The headless CLI can advance a browser checkpoint by up to 100,000 additional ticks using the same engine. Supply a new output filename.
+Use **Export world** for a resumable checkpoint and **Export result** for research evidence. Checkpoint version 1 requires engine 1.3.0 and the recorded controller versions. The personal library stores display names separately and uses the filename to name an imported copy. The headless CLI can advance a browser checkpoint by up to 100,000 additional ticks using the same engine. Supply a new output filename.
 
 ```sh
 npm run headless -- --checkpoint my-world.json --ticks 300 --output continued.json
@@ -119,3 +120,5 @@ Each dimension must be an integer from 240 to 2,400 world units. The grid uses a
 | Snapshot transport and replay checks | `src/workers/SimulationWorker.ts`, `src/store.ts`, `src/experiments/ExperimentRunner.ts`, `src/experiments/NaturalSelection.ts` |
 
 Terrain, rock placement and resource placement have separately derived random streams. Ecology and heritable genetics keep their own streams. Terrain decoration uses a stateless visual hash. The live worker sends the terrain when the world or terrain revision changes. The renderer caches the painted terrain and draws plants, rocks and creatures from the latest snapshot. Brush previews use the same camera transform as creature selection. Input and state changes invalidate the paused scene on demand.
+
+See the [Habitat Creator verification report](HABITAT_CREATOR_VALIDATION.md) for the production journey and cross-platform continuation checks.

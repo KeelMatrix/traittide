@@ -180,4 +180,3 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
   return { active, cards, busy, dirty, draftName, changeName,
     fresh, confirmReplacement, invalidate, save, open, rename, duplicate, exportWorld, remove, importWorld };
 }
-

@@ -146,4 +146,3 @@ export function deleteWorld(card: LibraryCard): Promise<void> {
     };
   });
 }
-

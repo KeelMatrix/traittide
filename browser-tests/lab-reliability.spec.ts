@@ -56,4 +56,3 @@ test('Lab renders measurement symbols and transport hints correctly', async ({ p
   await expect(page.locator('.app-footer')).toContainText('Fixed Δt');
   await expect(page.getByTitle('Space · pause/resume')).toBeVisible();
 });
-
