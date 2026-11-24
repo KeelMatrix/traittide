@@ -9,7 +9,7 @@ import { validateConfig } from './config';
 export const STUDY_LIMITS = { seeds: 12, ticks: 18000, work: 120000, agentTicks: 80_000_000, history: 160, population: 500, bytes: 20_000_000 };
 export interface StudySetup { config: ExperimentConfig; seeds: number[]; ticks: number; isogenic: boolean }
 export interface StudyReport {
-  format: 'traittide-study'; version: 1; engineVersion: string; geneticsVersion: string;
+  format: 'traittide-study'; version: 2; engineVersion: string; geneticsVersion: string;
   setup: StudySetup;
   status: 'incomplete' | 'completed' | 'cancelled' | 'error';
   runs: NaturalSelectionCondition[];
@@ -67,7 +67,7 @@ export class StudyRunner {
 
   constructor(input: unknown) {
     const setup = validateStudySetup(input);
-    this.report = { format: 'traittide-study', version: 1, engineVersion: ENGINE_VERSION,
+    this.report = { format: 'traittide-study', version: 2, engineVersion: ENGINE_VERSION,
       geneticsVersion: GENETICS_VERSION, setup, status: 'incomplete', runs: [] };
     this.jobs = plan(setup);
     this.totalTicks = studyWork(setup);
@@ -104,7 +104,7 @@ export function parseStudy(text: string): StudyReport {
   const input: unknown = JSON.parse(text);
   if (!input || typeof input !== 'object') throw new Error('Invalid study file.');
   const candidate = input as StudyReport;
-  if (candidate.format !== 'traittide-study' || candidate.version !== 1 ||
+  if (candidate.format !== 'traittide-study' || candidate.version !== 2 ||
       candidate.engineVersion !== ENGINE_VERSION || candidate.geneticsVersion !== GENETICS_VERSION) throw new Error('Unsupported study format or version.');
   const setup = validateStudySetup(candidate.setup), jobs = plan(setup);
   if (!['incomplete', 'completed', 'cancelled', 'error'].includes(candidate.status) ||
@@ -127,7 +127,7 @@ export function parseStudy(text: string): StudyReport {
     }
     return { name: job.name, result, initialEnvironmentHash: prepared.initialEnvironmentHash, founderGenomeHash: prepared.founderGenomeHash };
   });
-  return { format: 'traittide-study', version: 1, engineVersion: ENGINE_VERSION, geneticsVersion: GENETICS_VERSION,
+  return { format: 'traittide-study', version: 2, engineVersion: ENGINE_VERSION, geneticsVersion: GENETICS_VERSION,
     status: candidate.status, setup, runs };
 }
 

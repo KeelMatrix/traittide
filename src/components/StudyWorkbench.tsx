@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { environmentMode, type EnvironmentMode } from '../engine/Environment';
 import type { ExperimentConfig } from '../engine/types';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import { cloneConfig, PRESETS, presetConfig } from '../experiments/config';
@@ -25,6 +26,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   const [population, setPopulation] = useState(study.report?.setup.config.agents.population ?? 60);
   const [params, setParams] = useState<Record<string, number>>(study.report?.setup.config.controllers.forager.parameters ?? { ...DEFAULT_GENETICS_PARAMETERS });
   const [isogenic, setIsogenic] = useState(study.report?.setup.isogenic ?? false);
+  const [climate, setClimate] = useState<EnvironmentMode | 'source'>('source');
   const [sampleInterval, setSampleInterval] = useState(300);
   const { report, running, verification } = study;
   const { invalidateImport } = study;
@@ -34,6 +36,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   const [plotMetric, setPlotMetric] = useState<'population' | 'foragers' | 'diversity'>('population');
   function load(setup: StudySetup) {
     setSource('report');
+    setClimate('source');
     setReportConfig(setup.config);
     setSeeds(setup.seeds.join(', '));
     setTicks(setup.ticks);
@@ -48,6 +51,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
       base.name += ': hereditary ecology';
       base.simulation.sampleInterval = sampleInterval;
     }
+    if (climate !== 'source') base.environment = climate;
     base.agents.population = population;
     base.simulation.historyLimit = Math.min(STUDY_LIMITS.history, base.simulation.historyLimit);
     base.controllers.forager = { id: 'heritable-forager', parameters: { ...params } };
@@ -59,6 +63,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   }
   function preset(longer: boolean) {
     setSource('cooperation');
+    setClimate('source');
     setSeeds(longer ? '42' : '42, 43, 44');
     setTicks(longer ? 900 : 600);
     setPopulation(longer ? 30 : 60);
@@ -87,6 +92,9 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
             {PRESETS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             <option value="draft">Copy experiment draft on start</option>
             {reportConfig && <option value="report">Loaded study configuration</option>}
+          </select></label>
+          <label>Study environment<select value={climate} onChange={event => setClimate(event.target.value === 'source' ? 'source' : environmentMode(event.target.value))}>
+            <option value="source">Use source settings</option><option value="constant">Constant conditions</option><option value="seasonal">Shared seasonal schedule</option>
           </select></label>
           <label>Study seeds<input required maxLength={160} value={seeds} onChange={event => setSeeds(event.target.value)} /></label>
           <label>Ticks per condition<input required type="number" min="1" max={STUDY_LIMITS.ticks} value={ticks} onChange={event => setTicks(event.target.valueAsNumber || 0)} /></label>
@@ -175,6 +183,6 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
           </tr>)}</tbody></table></div>
         <p>A dash marks unavailable measurements. Diversity is undefined for an empty forager population. Sample SD requires at least two paired observations.</p></>}
     </> : <p>Start a study or import a report to see measured outcomes.</p>}
-    <p>Enabled and disabled runs share their initial environment and founder genomes. Ecological random draws can differ after trajectories diverge. Mutation, selection, mortality and drift can all affect these outcomes.</p>
+    <p>Enabled and disabled runs share their initial environment, scheduled dry spells and founder genomes. Ecological random draws can differ after trajectories diverge. Mutation, selection, mortality and drift can all affect these outcomes.</p>
   </section>;
 }

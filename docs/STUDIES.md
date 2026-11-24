@@ -8,6 +8,8 @@ The workbench measures how enabling mutation changes outcomes across matched sta
 
 For each seed, TraitTide constructs a mutation-enabled and a zero-mutation condition. It checks exact equality of initial ecological state and founder genomes before running the control. For generated recipes this includes every actual terrain cell, resource and rock. Use **Copy experiment draft on start** after opening a Living World in Lab, or pass `--biome meadow`, `--biome drylands` or `--biome wetlands` in the CLI. The optional isogenic reference also changes founder diversity to zero, and its environment is checked against the enabled condition. Ecological random draws can differ after the trajectories diverge.
 
+Choose **Study environment** to retain the source recipe, apply the seasonal model, or hold the environment constant. The pairs share the same initial climate stream and the same subsequent regional dry spells. Result JSON records every spell through the measured tick. Enabled and disabled populations can consume different food amounts in the same weather. See the [environmental model and preset measurements](ENVIRONMENT.md).
+
 Studies run one condition at a time in a separate browser worker. Progress counts processed ticks against the full plan. Cancelling retains finished conditions and discards the unfinished one. Keep the tab open until the study finishes. The browser keeps the latest report when storage is available. Export JSON for a durable copy, especially for larger studies.
 
 ## Reading results

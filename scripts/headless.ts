@@ -2,10 +2,12 @@ import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseExperiment, runExperiment } from '../src/experiments/ExperimentRunner';
 import { cloneConfig, presetConfig, validateConfig } from '../src/experiments/config';
-import { livingWorldConfig } from '../src/experiments/livingWorld';
+import { communityPreset, livingWorldConfig } from '../src/experiments/livingWorld';
+import { environmentMode } from '../src/engine/Environment';
 import { BIOMES, type Biome } from '../src/engine/Terrain';
 import type { ExperimentResult } from '../src/engine/types';
 import { MAX_CHECKPOINT_BYTES } from '../src/engine/Checkpoint';
+import { validatePersonalWorld, trackingIds } from '../src/experiments/personalWorld';
 import { Simulation } from '../src/engine/Simulation';
 import { compareExperimentEvidence } from '../src/experiments/StudyVerification';
 
@@ -15,12 +17,14 @@ Usage: npm run headless -- [options]
   --scenario NAME    balanced, scarcity, predators, or cooperation
                      Aliases: resource-scarcity, predator-explosion
   --biome NAME       Living Worlds recipe: meadow, drylands, or wetlands
+  --community NAME   Initial biome community: mixed or family-grove
+  --environment MODE constant or seasonal (biomes default to seasonal)
   --seed INTEGER     Seed from 0 to 4294967295 (default: 42)
   --seeds LIST       Comma-separated seeds; produces a result array
   --ticks INTEGER    Fixed simulation ticks, 0–10000000 (default: 10000)
   --population N     Initial agents, 0–10000; raises the cap if needed
   --input FILE       Import a configuration or exported experiment result
-  --checkpoint FILE  Continue a saved world and export another live checkpoint
+  --checkpoint FILE  Continue a personal world or engine checkpoint in the same format
                      Requires --ticks (additional ticks, 0–100000)
   --output FILE      Save JSON; otherwise write JSON to stdout
   --help             Show this help
@@ -37,7 +41,7 @@ Examples:
 `;
 
 const ALIASES: Record<string, string> = { 'resource-scarcity': 'scarcity', 'predator-explosion': 'predators', 'balanced-ecosystem': 'balanced', 'cooperation-experiment': 'cooperation' };
-const FLAGS = new Set(['scenario', 'biome', 'seed', 'seeds', 'ticks', 'population', 'input', 'checkpoint', 'output']);
+const FLAGS = new Set(['scenario', 'biome', 'environment', 'community', 'seed', 'seeds', 'ticks', 'population', 'input', 'checkpoint', 'output']);
 
 function parseArgs(args: string[]): Map<string, string> {
   const parsed = new Map<string, string>();
@@ -90,9 +94,17 @@ async function main(): Promise<void> {
       if (used !== info.size) throw new Error('Checkpoint file changed during read.');
       text = data.toString('utf8', 0, used);
     } finally { await file.close(); }
-    const sim = Simulation.restore(text);
+    const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const personal = value && typeof value === 'object' && 'format' in value && value.format === 'traittide-personal-world'
+      ? validatePersonalWorld(value) : null;
+    const sim = Simulation.restore(personal ? personal.checkpoint : value);
+    if (personal) {
+      const { creatureIds, familyIds } = trackingIds(personal.view);
+      sim.trackStories(creatureIds, familyIds);
+    }
     sim.step(ticks);
-    const json = JSON.stringify(sim.checkpoint());
+    const checkpoint = sim.checkpoint();
+    const json = JSON.stringify(personal ? { ...personal, checkpoint } : checkpoint);
     if (Buffer.byteLength(json) > MAX_CHECKPOINT_BYTES) throw new Error('Resulting checkpoint exceeds the 16 MiB limit.');
     if (output) {
       await mkdir(dirname(resolve(output)), { recursive: true });
@@ -104,13 +116,16 @@ async function main(): Promise<void> {
   if (args.has('seed') && args.has('seeds')) throw new Error('Use --seed or --seeds, not both.');
   if (args.has('input') && args.has('scenario')) throw new Error('Use --input or --scenario, not both.');
   if (args.has('biome') && (args.has('input') || args.has('scenario'))) throw new Error('--biome requires a new world. Use it separately from --input and --scenario.');
+  const mode = args.has('environment') ? environmentMode(args.get('environment')) : undefined;
+  const community = communityPreset(args.get('community') ?? 'mixed');
+  if (args.has('community') && !args.has('biome')) throw new Error('--community requires --biome.');
   const biome = args.get('biome') as Biome | undefined;
   if (biome !== undefined && !BIOMES.includes(biome)) throw new Error('Choose meadow, drylands, or wetlands for --biome.');
   if (args.has('input') && args.has('output') && resolve(args.get('input')!) === resolve(args.get('output')!)) throw new Error('Input and output paths must differ.');
 
   const scenario = args.get('scenario') ?? 'balanced';
   const imported = args.has('input') ? parseExperiment((await readFile(args.get('input')!, 'utf8')).replace(/^\uFEFF/, '')) : undefined;
-  const base = imported?.config ?? (biome ? livingWorldConfig(biome, 42) : presetConfig(ALIASES[scenario] ?? scenario));
+  const base = imported?.config ?? (biome ? livingWorldConfig(biome, 42, mode, community) : presetConfig(ALIASES[scenario] ?? scenario));
   const ticks = args.has('ticks') ? integer(args.get('ticks')!, 'ticks', 10_000_000) : imported?.result?.ticks ?? 10_000;
   const batch = args.has('seeds');
   const seedValues = batch ? args.get('seeds')!.split(',') : [args.get('seed') ?? String(base.seed)];
@@ -121,8 +136,9 @@ async function main(): Promise<void> {
   const results: ExperimentResult[] = [];
 
   for (const seed of seeds) {
-    const config = biome ? livingWorldConfig(biome, seed) : cloneConfig(base);
+    const config = biome ? livingWorldConfig(biome, seed, mode, community) : cloneConfig(base);
     config.seed = seed;
+    if (mode) config.environment = mode;
     if (population !== undefined) {
       config.agents.population = population;
       config.simulation.maxPopulation = Math.max(config.simulation.maxPopulation, population);

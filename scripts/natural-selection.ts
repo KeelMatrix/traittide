@@ -3,7 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExperimentConfig } from '../src/engine/types';
 import { presetConfig, validateConfig } from '../src/experiments/config';
-import { livingWorldConfig } from '../src/experiments/livingWorld';
+import { environmentMode } from '../src/engine/Environment';
+import { communityPreset, livingWorldConfig } from '../src/experiments/livingWorld';
 import { BIOMES, type Biome } from '../src/engine/Terrain';
 import { naturalSelectionCSV, runNaturalSelection } from '../src/experiments/NaturalSelection';
 import { StudyRunner, STUDY_LIMITS, parseStudy, parseStudySeeds, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
@@ -16,6 +17,8 @@ Usage: npm.cmd run natural-selection -- [options]
                            Use alone. Exit 0 for match, 2 for mismatch, 1 for errors.
   --scenario NAME          balanced, scarcity, predators, cooperation
                            (default: balanced)
+  --community NAME         Initial biome community: mixed or family-grove
+  --environment MODE       constant or seasonal (biomes default to seasonal)
   --biome NAME             Use a Living Worlds habitat instead of a Lab scenario
                            (meadow, drylands, wetlands; default 54 creatures)
   --seed N                 Ecology seed, 0–4294967295 (default: 42)
@@ -55,7 +58,7 @@ Example:
 `;
 
 const VALUE_FLAGS = new Set([
-  'scenario', 'biome', 'seed', 'seeds', 'ticks', 'population', 'founder-spread', 'mutation-rate',
+  'scenario', 'biome', 'environment', 'community', 'seed', 'seeds', 'ticks', 'population', 'founder-spread', 'mutation-rate',
   'mutation-magnitude', 'sample-interval', 'history-limit', 'max-work', 'output', 'csv', 'config',
 ]);
 const BOOLEAN_FLAGS = new Set(['compare', 'isogenic', 'stdout']);
@@ -125,7 +128,10 @@ export function parseNaturalSelectionArgs(args: readonly string[]): NaturalSelec
   const biome = values.get('biome') as Biome | undefined;
   if (biome !== undefined && !BIOMES.includes(biome)) throw new Error('Choose meadow, drylands, or wetlands for --biome.');
   if (biome && values.has('scenario')) throw new Error('Choose either --biome or --scenario.');
-  const config = biome ? livingWorldConfig(biome, seed) : presetConfig(values.get('scenario') ?? 'balanced');
+  const community = communityPreset(values.get('community') ?? 'mixed');
+  if (!biome && values.has('community')) throw new Error('--community requires --biome.');
+  const config = biome ? livingWorldConfig(biome, seed, undefined, community) : presetConfig(values.get('scenario') ?? 'balanced');
+  if (values.has('environment')) config.environment = environmentMode(values.get('environment'));
   config.name = `${config.name}: hereditary ecology`;
   config.seed = seed;
   config.agents.population = integer(values.get('population') ?? (biome ? String(config.agents.population) : '240'), 'population', 1, 500);

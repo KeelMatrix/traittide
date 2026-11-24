@@ -44,12 +44,22 @@ describe('natural selection CLI arguments', () => {
     expect(parsed.config.controllers.forager.parameters).toEqual({ founderSpread: 0.3, mutationRate: 0.1, mutationMagnitude: 0.2 });
   });
 
+  it('preserves the declared environmental treatment and the small family community', () => {
+    const parsed = parseNaturalSelectionArgs(['--biome', 'wetlands', '--community', 'family-grove', '--environment', 'constant']);
+    expect(parsed.config.agents.population).toBe(30);
+    expect(parsed.config.environment ?? 'constant').toBe('constant');
+    expect(parseNaturalSelectionArgs(['--biome','drylands']).config.environment).toBe('seasonal');
+  });
+
   it('allows explicitly isogenic, mutation-free single-condition controls', () => {
     const parsed = parseNaturalSelectionArgs(['--founder-spread', '0', '--mutation-rate', '0', '--mutation-magnitude', '0']);
     expect(parsed.config.controllers.forager.parameters).toEqual({ founderSpread: 0, mutationRate: 0, mutationMagnitude: 0 });
   });
 
   const invalid: [string[], string][] = [
+    [['--environment', 'bogus'], 'constant or seasonal'],
+    [['--community', 'family-grove'], 'requires --biome'],
+    [['--community', 'bogus', '--biome', 'meadow'], 'mixed or family-grove'],
     [['--biome', 'bogus'], 'Choose meadow'],
     [['--scenario', 'balanced', '--biome', 'wetlands'], 'either --biome'],
     [['--unknown'], 'Unknown argument'],
@@ -132,7 +142,7 @@ describe('natural selection CLI process', () => {
       expect(child.stdout).toContain('isogenic:');
       const report = JSON.parse(await readFile(output, 'utf8')) as NaturalSelectionReport;
       expect(report.format).toBe('traittide-natural-selection');
-      expect(report.version).toBe(1);
+      expect(report.version).toBe(2);
       expect(report.conditions).toHaveLength(3);
       expect(report.conditions[0].initialEnvironmentHash).toEqual(report.conditions[1].initialEnvironmentHash);
       expect(report.conditions[0].founderGenomeHash).toEqual(report.conditions[1].founderGenomeHash);

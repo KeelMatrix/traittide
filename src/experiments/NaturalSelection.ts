@@ -11,7 +11,7 @@ export interface NaturalSelectionCondition {
   founderGenomeHash: string;
 }
 export interface NaturalSelectionReport {
-  format: 'traittide-natural-selection'; version: 1; createdAt: string;
+  format: 'traittide-natural-selection'; version: 2; createdAt: string;
   engineVersion: string; geneticsVersion: string; seed: number; ticks: number;
   conditions: NaturalSelectionCondition[];
   comparisons: {
@@ -19,7 +19,7 @@ export interface NaturalSelectionReport {
     differences: string[];
     interpretation: string;
   };
-  reproducibility: { geneticsRandom: string; mutation: string; processingOrder: string; totalSimulationTicks: number };
+  reproducibility: { environment: string; geneticsRandom: string; mutation: string; processingOrder: string; totalSimulationTicks: number };
 }
 
 /** Compact non-cryptographic audit token, using the simulation's FNV-1a convention. */
@@ -55,7 +55,7 @@ export function naturalConfigurations(input: ExperimentConfig, compare = false, 
 export function prepareNaturalCondition(condition: NaturalConfiguration, reference?: InitialState) {
     const simulation = new Simulation(condition.config), genetics = simulation.geneticsState()!;
     // Compare actual state, not only hashes, before running the experimental pair.
-    const environment = { food: simulation.world.food, obstacles: simulation.world.obstacles, random: simulation.random.state,
+    const environment = { climate: simulation.environment.checkpoint(), food: simulation.world.food, obstacles: simulation.world.obstacles, random: simulation.random.state,
       ...(simulation.world.terrain ? { terrain: simulation.world.terrain } : {}),
       agents: simulation.agents.map(agent => ({ ...agent, traits: { ...agent.traits, genome: undefined } })) };
     const initial = { environment: JSON.stringify(environment), founders: JSON.stringify(genetics.founders) };
@@ -84,14 +84,18 @@ export function runNaturalSelection(
     return prepared.finish(createdAt);
   });
   return {
-    format: 'traittide-natural-selection', version: 1, createdAt, engineVersion: ENGINE_VERSION, geneticsVersion: GENETICS_VERSION,
+    format: 'traittide-natural-selection', version: 2, createdAt, engineVersion: ENGINE_VERSION, geneticsVersion: GENETICS_VERSION,
     seed: config.seed, ticks, conditions,
     comparisons: {
       mutationControlComparable: options.compare ? true : null,
       differences: options.compare ? ['mutation-disabled differs only in mutationRate=0.', ...(options.isogenic ? ['isogenic also sets founderSpread=0.'] : [])] : [],
       interpretation: 'Gene distributions can change through differential reproduction, mortality, mutation, or drift. These runs do not establish beneficial adaptation or distinguish selection from drift.',
     },
-    reproducibility: { geneticsRandom: 'Mulberry32 seeded by (experiment seed XOR 0x9e3779b9) >>> 0; independent of ecological RNG.',
+    reproducibility: {
+      environment: config.environment === 'seasonal'
+        ? 'Matched seeds receive the same exogenous dry spells. Each condition records the ordered regional schedule. Ecological draws can diverge after different interactions.'
+        : 'Constant conditions. Only the configured base and site factors affect passive regeneration.',
+      geneticsRandom: 'Mulberry32 seeded by (experiment seed XOR 0x9e3779b9) >>> 0; independent of ecological RNG.',
       mutation: 'Per-gene Bernoulli selection followed by uniform [-magnitude,+magnitude] perturbation and clamping to [0,1].',
       processingOrder: 'Stable founder and birth order; existing ecology controls reproductive eligibility.', totalSimulationTicks: ticks * conditions.length },
   };
