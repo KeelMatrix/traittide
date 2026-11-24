@@ -1,5 +1,7 @@
 # Ecosystem Rescue public-alpha verification
 
+This report records the original Phase 4 recipes and controls. The [product-quality verification](QUALITY_VALIDATION.md) records the recalibrated rescues and current production journeys.
+
 Tested locally on November 24, 2026. The reviewed and measured starting revision was `8ba1726cf430dc387c0a809f1cf1d137468a9553`. The application, workers and test suites under test were exactly `a536f16937f8d1d5dfa7e049b6aff67124b522af` on main. The subsequent handoff commit adds documentation, screenshots and the standalone idle measurement. The engine remains 1.4.0. Challenge definitions, attempts and results each have their own version-1 contract. [Player and author guide](ECOSYSTEM_RESCUE.md) · [Rules and limits](CHALLENGE_RULES.md)
 
 ## Results
