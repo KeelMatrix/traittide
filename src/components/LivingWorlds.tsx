@@ -82,11 +82,13 @@ interface SelectionProps {
   worlds: LibraryCard[];
   onContinue(id: string): void;
   opening: boolean;
+  focusRescue: string | null;
+  afterFocus(): void;
   hasActive: boolean;
   onReturn?: () => void;
   library: ReactNode;
 }
-export function WorldSelection({ preview, onStart, hasActive, onReturn, onChallenge, library, worlds, onContinue, opening }: SelectionProps) {
+export function WorldSelection({ preview, onStart, hasActive, onReturn, onChallenge, library, worlds, onContinue, opening, focusRescue, afterFocus }: SelectionProps) {
   const { selection: { biome, seed, mode, community }, select, cancel, outcome } = preview;
   const [seedText, setSeedText] = useState(String(seed));
   const [seedError, setSeedError] = useState('');
@@ -118,10 +120,10 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
   const ready = outcome.kind === 'ready' ? outcome.data : null;
   return <main className="lw-page">
     <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Follow a creature, shape its habitat and save your world here.</p></div>
-      <button className="lw-secondary" data-challenge-entry disabled={!onChallenge} onClick={() => onChallenge?.()}><Sprout size={16}/> Try a challenge</button>
+      <button id="lw-try-challenge" className="lw-secondary" data-challenge-entry disabled={!onChallenge} onClick={() => onChallenge?.()}><Sprout size={16}/> Try a challenge</button>
       {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
     </div>
-    <ContinueWorlds worlds={worlds} onWorld={onContinue} onRescue={onChallenge} busy={opening}/>
+    <ContinueWorlds worlds={worlds} onWorld={onContinue} onRescue={onChallenge} busy={opening} focusRescue={focusRescue} afterFocus={afterFocus}/>
     {library}
     <div className="lw-layout">
       <section className="lw-map-card" aria-label="World preview">

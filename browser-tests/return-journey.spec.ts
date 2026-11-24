@@ -64,11 +64,17 @@ for (const screen of [{ name: 'laptop', width: 1280, height: 800 }, { name: 'nar
     await rescue.press('Enter');
     await expect(button(page,'Inspect')).toHaveAttribute('aria-pressed','true');
     await expect(page.getByTestId('rescue-budget')).toHaveText('2 / 4 credits');
+    await button(page,'Return to Living Worlds').press('Enter');
+    await expect(rescue).toBeFocused();
+    await rescue.press('Enter');
     await page.getByText('Advance or abandon attempt',{exact:true}).click();
     await button(page,'Advance to deadline').click();
     await expect(page.getByRole('heading',{name:'Rescue succeeded'})).toBeFocused();
     await capture(page,info,'result-'+screen.name);
     await expect(page.getByRole('heading',{name:'Rescue succeeded'})).toBeInViewport();
+    await button(page,'Return to Living Worlds').press('Enter');
+    await expect(button(page,'Try a challenge')).toBeFocused();
+    await expect(rescue).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

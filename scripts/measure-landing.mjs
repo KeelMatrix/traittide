@@ -68,11 +68,14 @@ try {
       console.log(JSON.stringify({ state, milliseconds: 400, ...counts }));
       assert.deepEqual(counts, { frames: 0, messages: 0 });
     }
-    await button('Apply to cell').waitFor();
+    await button('Inspect').waitFor();
     await sample('ready');
-    await page.getByLabel('Column', { exact: true }).fill('3');
-    await page.getByLabel('Row', { exact: true }).fill('7');
+    await button('Plant food').click();
+    await page.getByText('Choose a cell by number', { exact: true }).click();
+    await page.getByLabel('Column', { exact: true }).fill('2');
+    await page.getByLabel('Row', { exact: true }).fill('11');
     await button('Apply to cell').click();
+    await page.getByLabel('Playback speed').selectOption('5');
     await button('Run').click();
     await page.getByText('Saved in this browser', { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Rescue succeeded' }).waitFor();

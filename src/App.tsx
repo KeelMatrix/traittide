@@ -37,6 +37,8 @@ export default function App() {
   const [workspace, setWorkspace] = useState<'worlds' | 'lab'>('worlds');
   const [challengeSpace, setChallengeSpace] = useState<{source?: WorldCheckpoint; resumeId?: string} | null>(null);
   const [enteringChallenge, setEnteringChallenge] = useState(false);
+  const [returnRescueId, setReturnRescueId] = useState<string | null>(null);
+  const clearReturnFocus = useCallback(() => setReturnRescueId(null), []);
   const challengeGate = useRef(false);
   const entryControl = useRef('');
   const [showSelection, setShowSelection] = useState(true);
@@ -98,6 +100,10 @@ export default function App() {
     catch (e) { setLocalError((e as Error).message); }
     setChallengeSpace(null);
     challengeGate.current = false;
+    if (challengeSpace?.resumeId) {
+      setReturnRescueId(challengeSpace.resumeId);
+      return;
+    }
     requestAnimationFrame(() => {
       const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-challenge-entry]')];
       (buttons.find(button => button.textContent?.trim() === entryControl.current) ?? buttons[0])?.focus();
@@ -265,7 +271,7 @@ export default function App() {
     {notice && <div className="toast" role="status"><span className="tiny-dot"/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14}/></button></div>}
     <Suspense fallback={<main className="lw-page" role="status">Opening workspace…</main>}>
     {challengeSpace ? <ChallengeWorkspace returnLabel={workspace === 'lab' ? 'Return to Lab' : undefined} source={challengeSpace.source} resumeId={challengeSpace.resumeId} onExit={() => void leaveChallenges()}/> : workspace === 'worlds' ? (
-      showSelection ? <WorldSelection onChallenge={worlds.busy || busy || study.running || enteringChallenge ? undefined : id => void openChallenges(false, id)} worlds={worlds.cards} onContinue={worlds.open} opening={worlds.busy || enteringChallenge} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
+      showSelection ? <WorldSelection onChallenge={worlds.busy || busy || study.running || enteringChallenge ? undefined : id => void openChallenges(false, id)} focusRescue={returnRescueId} afterFocus={clearReturnFocus} worlds={worlds.cards} onContinue={worlds.open} opening={worlds.busy || enteringChallenge} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
         onReturn={activeConfig.world.habitat && snapshot && connection === 'ready' ? () => setShowSelection(false) : undefined}/> :
       snapshot && terrain && !worldStarting && connection === 'ready' ?
         <LivingWorld onAuthorChallenge={worlds.busy || busy || study.running ? undefined : () => void openChallenges(true)} key={epoch} journal={view.journal} onJournalChange={journal => changeView({ journal })}
