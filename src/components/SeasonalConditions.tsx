@@ -33,7 +33,7 @@ export function SeasonalConditions({ snapshot, terrain, creature }: { snapshot: 
     {reading.dryRegion && reading.dryStage !== 'none' && <p className="lw-weather-note"><Droplets size={14}/> {title(reading.dryRegion)} dry spell · {reading.dryStage}. The shaded quarter marks its extent.</p>}
     <details className="lw-weather-detail"><summary>Inspect local conditions</summary>
       <label>Observation region<select value={area} onChange={e => setArea(e.target.value as typeof area)}>
-        <option value="local">{creature ? 'Around selected creature' : 'Current pressure region'}</option>
+        <option value="local">{creature ? 'Around selected creature' : reading.dryRegion ? 'Current dry-spell region' : 'Northwest (default)'}</option>
         {REGIONS.map(r => <option key={r} value={r}>{title(r)}</option>)}
       </select></label>
       <p>{title(region)} · {count} food {count === 1 ? 'site' : 'sites'} · {reserve.toFixed(1)} energy in reserve.</p>

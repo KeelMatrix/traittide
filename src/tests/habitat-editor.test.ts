@@ -104,14 +104,21 @@ describe('habitat transactions', () => {
     imported.commands.pop(); imported.commands.pop();
     expect(() => parseExperiment(JSON.stringify(imported))).toThrow(/introductions/);
   });
-  it('filters protected prey in local observations and refuses a cached attack after marking a sanctuary', () => {
+  it.each([0, 150])('filters protected prey and refuses a cached attack after marking a sanctuary at tick %i', startTick => {
     const config = recipe();
-    config.agents.population = 2; config.agents.hunterRatio = .5;
+    config.agents.population = startTick ? 0 : 2; config.agents.hunterRatio = .5;
+    if (startTick) config.seed = 24;
     config.controllers.forager = { id: 'idle', parameters: {} };
     config.controllers.hunter = { id: 'predator', parameters: {} };
     const idle: AgentController = { id: 'idle', version: '1', decide: () => ({ steering: { x: 0, y: 0 }, throttle: 0, behavior: 'resting' }) };
     const predator: AgentController = { id: 'predator', version: '1', decide: obs => ({ steering: { x: 0, y: 0 }, throttle: 0, behavior: 'hunting', attack: obs.prey[0]?.id }) };
     const sim = new Simulation(config, [idle, predator, { ...idle, id: 'cooperative' }, { ...idle, id: 'random' }]);
+    if (startTick) {
+      sim.step(startTick);
+      expect(sim.environment.reading).toMatchObject({ dryStage:'peak', dryRegion:'northwest' });
+      sim.applyHabitat({ tool:'introduce', species:'forager', cells:[22] });
+      sim.applyHabitat({ tool:'introduce', species:'hunter', cells:[22] });
+    }
     const [prey, hunter] = sim.agents;
     for (const a of sim.agents) Object.assign(a, { x: 60, y: 60 });
     sim.step();

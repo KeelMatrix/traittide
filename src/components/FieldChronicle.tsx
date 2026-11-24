@@ -61,7 +61,7 @@ function FactDetail({ fact, snapshot, onInspect, onFamily, onPlace }: Pick<Props
   const agentId = 'agentId' in fact ? fact.agentId : null;
   const living = agentId !== null && snapshot.agents.some(a => a.id === agentId);
   const family = 'lineageId' in fact ? fact.lineageId : null;
-  return <div className="lw-fact-detail" aria-label="Recorded event">
+  return <section className="lw-fact-detail" aria-label="Recorded event">
     <b>{fact.kind === 'redistribution' ? 'Regional census comparison' : 'Recorded ' + fact.kind.replace('-', ' ')} · Tick {fact.tick}</b>
     <p>{narrateFact(fact)}</p>
     {fact.kind === 'redistribution' && <p>This compares two population counts. Births, deaths, introductions and movement can all change the share.</p>}
@@ -70,5 +70,5 @@ function FactDetail({ fact, snapshot, onInspect, onFamily, onPlace }: Pick<Props
       <button className="lw-link" onClick={() => onPlace({ x: fact.x, y: fact.y, tick: fact.tick, factId: fact.id })}><MapPin size={14}/>Show recorded location</button></>}
     {agentId !== null && (living ? <button className="lw-link" onClick={() => onInspect(agentId)}>Inspect living participant #{agentId}</button> : <p>Creature #{agentId} is no longer living.</p>)}
     {family !== null && <button className="lw-link" onClick={() => onFamily(family)}>Inspect recorded family #{family}</button>}
-  </div>;
+  </section>;
 }
