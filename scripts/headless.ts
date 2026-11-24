@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readBoundedFile } from './boundedFile';
 import { dirname, resolve } from 'node:path';
 import { parseExperiment, runExperiment } from '../src/experiments/ExperimentRunner';
 import { cloneConfig, presetConfig, validateConfig } from '../src/experiments/config';
@@ -79,22 +80,7 @@ async function main(): Promise<void> {
     const ticks = integer(args.get('ticks')!, 'ticks', 100_000);
     const source = args.get('checkpoint')!, output = args.get('output');
     if (output && resolve(source) === resolve(output)) throw new Error('Input and output paths must differ.');
-    const file = await open(source, 'r');
-    let text: string;
-    try {
-      const info = await file.stat();
-      if (!info.isFile() || info.size > MAX_CHECKPOINT_BYTES) throw new Error('Choose a checkpoint file within the 16 MiB limit.');
-      const data = Buffer.alloc(info.size + 1);
-      let used = 0;
-      while (used < data.length) {
-        const { bytesRead } = await file.read(data, used, data.length - used);
-        if (!bytesRead) break;
-        used += bytesRead;
-      }
-      if (used !== info.size) throw new Error('Checkpoint file changed during read.');
-      text = data.toString('utf8', 0, used);
-    } finally { await file.close(); }
-    const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const value: unknown = JSON.parse(await readBoundedFile(source, MAX_CHECKPOINT_BYTES, 'Checkpoint', '16 MiB'));
     const personal = value && typeof value === 'object' && 'format' in value && value.format === 'traittide-personal-world'
       ? validatePersonalWorld(value) : null;
     const sim = Simulation.restore(personal ? personal.checkpoint : value);

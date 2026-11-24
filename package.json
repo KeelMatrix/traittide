@@ -16,6 +16,7 @@
     "test": "vitest run src/tests",
     "test:watch": "vitest src/tests",
     "headless": "tsx scripts/headless.ts",
+    "challenge": "tsx scripts/challenge.ts",
     "evolve": "tsx scripts/evolve.ts",
     "natural-selection": "tsx scripts/natural-selection.ts",
     "benchmark": "tsx scripts/benchmark.ts",
