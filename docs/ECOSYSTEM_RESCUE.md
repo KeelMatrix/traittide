@@ -1,37 +1,37 @@
 # Ecosystem Rescue
 
-The landing page offers three local experiences. **Start this world** opens a relaxed habitat with unrestricted editing. **My Worlds** reopens a personal habitat. **Try a challenge** opens a measured rescue with a frozen starting population, a deadline and an intervention budget. The research Lab remains available from the workspace navigation.
+Choose **Start this world** for an open-ended habitat or **Try a challenge** for a habitat with a goal, deadline and a limited budget. On a return visit, **Continue your world** opens a named habitat and **Continue your rescue** reopens a saved attempt. Both open paused. Time away adds no simulated time.
 
-![Meadow refuge at its frozen starting tick, with its budget, objectives and permitted plant intervention](images/rescue-desktop.png)
+![Meadow refuge with an edible patch and an active planting tool](images/quality-active-laptop.png)
 
-The narrow layout puts the habitat first, followed by the budget and keyboard-accessible placement controls. [390-pixel production screenshot after planting and reopening](images/rescue-narrow.png)
+## Play a rescue
 
-## Take over a habitat
+A rescue starts paused in **Inspect**. Click or tap a creature, or use the creature inspection control. Panning, zooming and reading hints are free. The map distinguishes ringed edible patches from decorative grass and flowers. Watch the patch count and food eaten as the world runs.
 
-Choose a curated card for its briefing. Each card has a solution verified through the same commands available to players. The attempt opens ready and paused. The world tick tells you how old the habitat is. Elapsed ticks start at zero when you take it over. The budget and objective readouts show the actual measurements, minimums and consecutive ticks earned.
+When ready, choose a tool above the map. Its pressed state, footprint and price show what the next placement will do. Tap a cell or drag to paint. An invalid target explains the problem and costs nothing. For precise placement, open **Choose a cell by number**. With the map focused, use the arrow keys and Enter. **Inspect** or Escape exits placement.
 
-In **Meadow refuge**, the six creatures start without any food sites. Planting one cell costs two credits. Try column 3, row 7 on the curated map. Watch the plant appear, its food reserve become available and the budget drop from four to two. Resume to see whether food stays above the minimum. In **The lean season**, a regrowth change affects every plant's base rate, while regional scarcity still applies. In **Open shore**, the objective counts cells that began as deep water and now provide shallow footing. [Recorded solutions and unsuccessful alternatives](RESCUE_RULES.md)
+- **Meadow refuge** starts with hungry grazers and zero edible patches. Look for a group close enough to feed at a planting site. Choose **Run** and watch consumption and the number alive through the deadline.
+- **The lean season** starts during scarcity. Compare a change to how fast existing plants refill with the cost of adding food where families live. The goal counts families present at the start.
+- **Open shore** asks for new shallows and a birth. Inspect the deep water near feeding creatures and decide where a patch would be reachable. The result reports how many initially deep cells became shallow and whether a natural birth occurred.
 
-Use the intervention selector to see the tools and prices for this attempt. Pause before placing. Click the habitat or drag a stroke, or set a column and row and use **Apply to cell**. On a focused map, arrow keys move one cell and Enter applies the tool. Inspect and pan are free. A rejected stroke leaves the whole attempt unchanged. An accepted stroke costs the unit price times the affected cells. The regrowth control charges once per accepted change. Both the objective list and the debrief provide text measurements.
+**Need a hint?** reveals guidance in stages. Progress shows the required level, how long it has held and any required season. All durations use the starting world's own timestep. Playback speed changes how quickly those seconds pass on screen. The deadline stops the attempt, or it can finish earlier if its rules allow. The result gives the actual outcome, what you spent and a choice for another attempt. [Measured solutions, alternatives and failures](RESCUE_RULES.md)
 
-**Step** advances one tick. **Run** and playback speed use the same rules. **Advance to deadline** stops earlier if the rules grant immediate success. **Abandon attempt** records the outcome at the actual elapsed tick. A retry starts a different attempt ID from the same frozen habitat. A procedural variant freezes a new bounded generation from the seed you enter. Variant generation can fail, and generated or authored scenarios can be unwinnable.
+## Keep an attempt or result
 
-## Return, share and compare
+Use **Save attempt** beside the rescue name. Wait for **Saved in this browser**. The Challenge shelf groups unfinished rescues, completed results and saved challenges. **Retry** starts a separate attempt from the same starting world. The original result keeps its own rules even after a built-in scenario gets a new recipe.
 
-**Save attempt** stores the live checkpoint, objectives, command sequence and remaining budget together. On your next visit, open **Challenge shelf → Continue attempt**. It resumes paused. Time spent away earns zero objective ticks. A terminal result is saved at the outcome boundary. A failed write leaves the attempt available for export and the previous shelf revision intact. Returning to your displaced personal world restores it paused at its original tick, with its original names, selected subjects and save revision.
+If a save fails because storage is full, use **Manage saved records**. Your current attempt stays paused. Inspect an old record, export it if you want to keep a copy, then delete that specific record and retry saving. The shelf holds 12 records and 48 MiB total per browser origin. A file may use up to 12 MiB. A conflicting save from another tab preserves the already committed version. You can export your unsaved attempt.
 
-Export an attempt or result as a backup or to move it to another browser. Import it through **Challenge shelf → Import challenge file**. **Verify replay** recomputes the ecology, accepted costs, elapsed ticks, objective streaks, outcome and current checkpoint. The review displays the original alongside the recomputed result. You can compare two verified attempts with the same full starting state and rules, including a failure against a success. The deadline, tool use, original-family count and food measurements describe what happened in that simulation.
+Import a shared result and choose **Check saved result**. It runs the same simulation from the saved starting world and compares the recorded commands, costs, outcome and final state. Check details retain the original and recomputed measurements. Compare results only when their complete starts and rules agree.
 
-The shelf holds 12 definitions, attempts and results together, up to 48 MiB per browser origin and 12 MiB per file. The personal-world library has its own limits. Two tabs saving the same attempt must agree on the stored revision. On a conflict, export the current state before opening the latest saved copy. To free space, export a record and explicitly delete it. Closing a tab can interrupt an unfinished write. Wait for the saved indication or keep a downloaded file.
+## Create or revise a challenge
 
-## Author a challenge from a personal world
+1. Open a personal world and choose **Create challenge from this world**. The draft takes an independent copy at the moment you enter. Saved names and bookmarks stay in the personal world.
+2. Write a title and briefing. Choose the goals, how long they must hold, the time limit, optional season, permitted tools, costs and budget. **Test challenge** uses exactly these rules.
+3. Choose **Save challenge** to keep it here or **Export challenge** to share the starting habitat, rules, retained simulation facts and your briefing. Shared files include numeric identities associated with retained histories. Personal journal labels stay private.
+4. To revise it later, open **Challenge shelf → Saved challenges → Open saved challenge → Edit a copy**. Adjust the rules and save the copy. Its new identity keeps existing results associated with the original.
 
-1. Open the world you want to use. Shape it or advance through an event, then choose **Create challenge from this world**. The worker pauses at a tick boundary. The draft contains a copy of the full ecosystem, including edits, depleted resources, descendants and the current season.
-2. Write a title and briefing. Choose one to four objectives, their thresholds and continuous intervals. Set the deadline, permitted tools, cost per tool, budget and optional required phase.
-3. Choose **Test challenge**. The worker enforces the draft rules during this attempt. You can return to the draft and revise it. Changing the start or rules gives future attempts a new challenge identity.
-4. **Save definition** keeps a local copy. **Export definition** shares the frozen simulation and the authored briefing. The personal-world display name, private creature names, family labels and bookmarks remain in the personal journal. The file includes the retained simulation facts, numeric subjects of tracked histories, and text you type in the briefing.
-
-The rule validator rejects unsupported versions and contradictory limits. A passed validation checks structure and known bounds. Demonstrating a solution requires a successful attempt and replay. [Objective and evidence contract](CHALLENGE_RULES.md)
+The three curated starts have checked solutions. Generated variants and authored challenges have structural checks. Some can already meet their goals without help, and others can be unwinnable. [Detailed rules and limits](CHALLENGE_RULES.md)
 
 ## Implementation map
 
@@ -43,5 +43,8 @@ The rule validator rejects unsupported versions and contradictory limits. A pass
 | Worker scheduler, replies, error recovery and render snapshots | `src/workers/ChallengeWorker.ts`, `challengeProtocol.ts`, `src/useChallengeWorker.ts` |
 | Personal-session handoff | `src/App.tsx`, `src/store.ts`, `src/workers/SimulationWorker.ts` |
 | Production challenge navigation, authoring, map, debrief and review | `src/components/ChallengeWorkspace.tsx`, `RescueAuthor.tsx`, `RescueAttempt.tsx`, `RescueHabitat.tsx`, `RescueShelf.tsx` |
+| Placement and cost feedback before the worker applies an intervention | `src/components/rescuePlacement.ts`, `src/engine/HabitatEdit.ts` |
+| Goals, measured outcomes, elapsed seconds and comparisons | `src/components/RescueOutcome.tsx`, `src/challenges/labels.ts`, `duration.ts` |
+| Landing cards, personal world saves and in-place rescue storage management | `src/components/ContinueWorlds.tsx`, `LivingWorlds.tsx`, `RescueStorageManager.tsx`, `src/challenges/returning.ts` |
 | Shelf transactions and revision checks | `src/challenges/library.ts`, `src/experiments/browserRecords.ts` |
 | Local headless validation and verification | `scripts/challenge.ts`, `scripts/boundedFile.ts` |

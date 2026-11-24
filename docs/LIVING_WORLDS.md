@@ -60,9 +60,9 @@ With the map focused, use the arrow keys to move the brush and Enter to apply. E
 
 **Save world** captures the active tick and personal observation journal. Check for **Saved in this browser** after the write finishes. If the world keeps running, the next tick creates unsaved changes. **Export world** downloads the checkpoint and journal, including changes in memory. When storage fails or fills, keep the tab open and export before closing it.
 
-After reopening the app, expand **My Worlds** and choose **Continue** on a card. The habitat opens paused at the saved tick. Time spent with the app closed advances zero simulation ticks. **Start this world** on the biome selector begins a fresh seeded world.
+After reopening the app, choose the named habitat under **Continue your world**. Its card shows the saved population, season and selected bookmark when named. **My Worlds** also lists every saved habitat. The habitat opens paused at the saved tick. Time spent with the app closed advances zero simulation ticks. **Start this world** on the biome selector begins a fresh seeded world.
 
-Each card shows the saved tick and population. **Rename** changes the library name. **Duplicate** creates an independent copy of the saved state and journal. **Export** on a library card downloads the stored personal world. **Import world** reads that portable file with its display name, creature and family bookmarks and selection. **Delete** asks for confirmation before removing the library entry.
+Open **Save details** on a My Worlds card to see its saved tick and revision. **Rename** changes the library name. **Duplicate** creates an independent copy of the saved state and journal. **Export** on a library card downloads the stored personal world. **Import world** reads that portable file with its display name, creature and family bookmarks and selection. **Delete** asks for confirmation before removing the library entry.
 
 The library uses IndexedDB on the current browser origin. Changing browser profile, protocol, host or port opens a different library. Clearing site data removes local saves. For transfer or backup, keep an exported checkpoint file. Writes check the stored revision, so a competing tab can report a conflict. Export the in-memory version before opening the newer stored copy.
 

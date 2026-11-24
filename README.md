@@ -1,8 +1,8 @@
 # TraitTide
 
-TraitTide is an experimental, local-first ecosystem simulator. Name a hare, follow its family through a dry spell, shape its habitat and save the living population to continue another day. Try an optional ecosystem rescue to manage a frozen habitat with a limited intervention budget. Lab shows measurements from your open sandbox world.
+TraitTide is an experimental, local-first ecosystem simulator. Name a hare, follow its family through a dry spell, shape its habitat and save the living population to continue another day. Try an optional ecosystem rescue to help a struggling habitat with limited credits. Lab shows measurements from your open sandbox world.
 
-![A generated TraitTide habitat in Living Worlds](docs/images/living-worlds.png)
+![The Living Worlds starting habitat and biome choices](docs/images/quality-first-laptop.png)
 
 ## Quick start
 
@@ -22,9 +22,9 @@ On Windows, use `npm.cmd` if PowerShell blocks the npm script shim. You can also
 
 ## Try a rescue
 
-Choose **Try a challenge → Meadow refuge → Start challenge**. The six creatures begin without a food plant. Select **Plant food** and click clear ground near a grazer, or enter column 3 and row 7 and choose **Apply to cell**. The plant adds food immediately and costs two credits. Choose **Run**. The objective requires eight consecutive ticks with at least 12 energy in the plants. The debrief reports the measured outcome and the resources you spent.
+Choose **Try a challenge → Meadow refuge → Start challenge**. Click a grazer to inspect it. The green grass and flowers are scenery, and this meadow has no edible patches. Choose **Plant food** to see its price and target, then place a patch near creatures you want to feed. **Run** advances the world. Watch how much food the creatures eat and how many survive to the deadline.
 
-Choose **Challenges → Challenge shelf** to continue a saved attempt, review a result, verify a shared file or compare attempts that started under identical rules and conditions. **My Worlds** continues your unrestricted personal habitats. Inside one of those worlds, **Create challenge from this world** opens an independent draft at its current tick. The original stays paused while you test the copy. [Rescue player and author guide](docs/ECOSYSTEM_RESCUE.md)
+Use **Save attempt** to pause your visit and keep your progress in this browser. On return, choose the rescue by name under **Continue your rescue**. The Challenge shelf keeps saved results and lets you check a shared result or compare two approaches from the same start. Inside a personal world, **Create challenge from this world** starts an independent copy. [Rescue player and author guide](docs/ECOSYSTEM_RESCUE.md)
 
 ## Explore your first world
 
@@ -32,7 +32,7 @@ Choose **Challenges → Challenge shelf** to continue a saved attempt, review a 
 2. For a smaller starting community, open **Environment settings** and choose **Family grove**. Choose **Start this world**, then **Inspect a creature**. Give it a name and choose **Bookmark creature**. Choose **Inspect family** to name or bookmark its lineage.
 3. Watch **Seasonal conditions** as the ticks advance. During scarcity, a shaded quarter identifies the local dry spell. **Inspect local conditions** shows how the ground, season and event affect a plant's regrowth. Choose a tick in **World chronicle** to inspect the observation or locate its recorded position on the current map.
 4. Use **Edit habitat** to plant food, make a pond and crossing, or introduce a creature on clear ground. Resume and watch the reserves. **Inspect family member** selects a living relative, and **Follow creature** follows that individual. Lab retains the same population and selection.
-5. Pause, give the habitat a **World name** and choose **Save world**. Reopen **My Worlds → Continue** to return paused at the saved tick. No simulation runs while the app is closed. **Duplicate** makes an independent copy. **Export world** carries the live checkpoint, names, bookmarks and follow selection. **Export result** records measurements, the environmental schedule and the interventions for replay.
+5. Pause, give the habitat a **World name** and choose **Save world**. On your next visit, choose its name under **Continue your world** to reopen it paused at the saved tick. No simulation runs while the app is closed. **Duplicate** makes an independent copy. **Export world** carries the live checkpoint, names, bookmarks and follow selection. **Export result** records measurements, the environmental schedule and the interventions for replay.
 
 The world chronicle keeps 128 recent facts, with up to 32 more per selected or bookmarked subject. Eight creature and four family bookmarks fit in a world. The origin-local library holds eight worlds and 48 MiB total, with a 16 MiB limit per portable world. A failed write leaves the live world unsaved and available to export. [Environmental model](docs/ENVIRONMENT.md) · [Chronicle and family records](docs/CREATURE_STORIES.md)
 
