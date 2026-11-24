@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../engine/Simulation';
+import { applyExternalCommand } from '../experiments/ExperimentRunner';
 import { SimulationClock } from '../engine/SimulationClock';
 import { SpatialIndex } from '../engine/SpatialIndex';
 import { Random } from '../engine/Random';
@@ -43,7 +44,7 @@ describe('deterministic simulation', () => {
     const replay = new Simulation(exported.config);
     for (const command of exported.commands) {
       replay.step(command.tick - replay.tick);
-      replay.applyEnvironment(command.values);
+      applyExternalCommand(replay, command);
     }
     replay.step(exported.ticks - replay.tick);
     expect(replay.stateHash()).toBe(exported.stateHash);

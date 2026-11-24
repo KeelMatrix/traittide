@@ -1,10 +1,13 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseExperiment, runExperiment } from '../src/experiments/ExperimentRunner';
 import { cloneConfig, presetConfig, validateConfig } from '../src/experiments/config';
 import { livingWorldConfig } from '../src/experiments/livingWorld';
 import { BIOMES, type Biome } from '../src/engine/Terrain';
 import type { ExperimentResult } from '../src/engine/types';
+import { MAX_CHECKPOINT_BYTES } from '../src/engine/Checkpoint';
+import { Simulation } from '../src/engine/Simulation';
+import { compareExperimentEvidence } from '../src/experiments/StudyVerification';
 
 const HELP = `TraitTide headless experiments
 
@@ -17,21 +20,24 @@ Usage: npm run headless -- [options]
   --ticks INTEGER    Fixed simulation ticks, 0–10000000 (default: 10000)
   --population N     Initial agents, 0–10000; raises the cap if needed
   --input FILE       Import a configuration or exported experiment result
+  --checkpoint FILE  Continue a saved world and export another live checkpoint
+                     Requires --ticks (additional ticks, 0–100000)
   --output FILE      Save JSON; otherwise write JSON to stdout
   --help             Show this help
 
 An imported result replays its original configuration, ticks, and live
-commands. Unchanged runs must reproduce its stateHash. Explicit overrides
+commands. Unchanged runs must reproduce the recorded measurements. Explicit overrides
 start a variation; shortening --ticks excludes later recorded commands.
 --seed and --seeds are exclusive. Choose one of --input, --biome or --scenario.
 Examples:
   npm run headless -- --seed 42 --ticks 10000 --population 500
   npm run headless -- --scenario scarcity --seeds 1,2,3 --output results.json
   npm run headless -- --input results/run.json --output results/replay.json
+  npm run headless -- --checkpoint my-world.json --ticks 30 --output continued.json
 `;
 
 const ALIASES: Record<string, string> = { 'resource-scarcity': 'scarcity', 'predator-explosion': 'predators', 'balanced-ecosystem': 'balanced', 'cooperation-experiment': 'cooperation' };
-const FLAGS = new Set(['scenario', 'biome', 'seed', 'seeds', 'ticks', 'population', 'input', 'output']);
+const FLAGS = new Set(['scenario', 'biome', 'seed', 'seeds', 'ticks', 'population', 'input', 'checkpoint', 'output']);
 
 function parseArgs(args: string[]): Map<string, string> {
   const parsed = new Map<string, string>();
@@ -63,6 +69,38 @@ function integer(value: string, name: string, maximum: number): number {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   if (args.has('help')) { process.stdout.write(HELP); return; }
+  if (args.has('checkpoint')) {
+    if ([...args.keys()].some(key => !['checkpoint', 'ticks', 'output'].includes(key)) || !args.has('ticks'))
+      throw new Error('--checkpoint requires --ticks and accepts only --output as an extra option.');
+    const ticks = integer(args.get('ticks')!, 'ticks', 100_000);
+    const source = args.get('checkpoint')!, output = args.get('output');
+    if (output && resolve(source) === resolve(output)) throw new Error('Input and output paths must differ.');
+    const file = await open(source, 'r');
+    let text: string;
+    try {
+      const info = await file.stat();
+      if (!info.isFile() || info.size > MAX_CHECKPOINT_BYTES) throw new Error('Choose a checkpoint file within the 16 MiB limit.');
+      const data = Buffer.alloc(info.size + 1);
+      let used = 0;
+      while (used < data.length) {
+        const { bytesRead } = await file.read(data, used, data.length - used);
+        if (!bytesRead) break;
+        used += bytesRead;
+      }
+      if (used !== info.size) throw new Error('Checkpoint file changed during read.');
+      text = data.toString('utf8', 0, used);
+    } finally { await file.close(); }
+    const sim = Simulation.restore(text);
+    sim.step(ticks);
+    const json = JSON.stringify(sim.checkpoint());
+    if (Buffer.byteLength(json) > MAX_CHECKPOINT_BYTES) throw new Error('Resulting checkpoint exceeds the 16 MiB limit.');
+    if (output) {
+      await mkdir(dirname(resolve(output)), { recursive: true });
+      await writeFile(output, json, { encoding: 'utf8', flag: 'wx' });
+      process.stderr.write(`Saved continued world at tick ${sim.tick} to ${output}.\n`);
+    } else process.stdout.write(json);
+    return;
+  }
   if (args.has('seed') && args.has('seeds')) throw new Error('Use --seed or --seeds, not both.');
   if (args.has('input') && args.has('scenario')) throw new Error('Use --input or --scenario, not both.');
   if (args.has('biome') && (args.has('input') || args.has('scenario'))) throw new Error('--biome requires a new world. Use it separately from --input and --scenario.');
@@ -92,9 +130,11 @@ async function main(): Promise<void> {
     const clean = validateConfig(config);
     const source = imported?.result;
     const unchanged = source && ticks === source.ticks && JSON.stringify(clean) === JSON.stringify(source.config);
-    if (unchanged && (typeof source.stateHash !== 'string' || !/^[a-f0-9]{8}$/.test(source.stateHash))) throw new Error('Imported result has an invalid stateHash.');
     const result = runExperiment(clean, ticks, commands);
-    if (unchanged && result.stateHash !== source.stateHash) throw new Error(`Replay mismatch: expected ${source.stateHash}, got ${result.stateHash}.`);
+    if (unchanged) {
+      const difference = compareExperimentEvidence(source, result)[0];
+      if (difference) throw new Error(`Replay mismatch at ${difference.field}: saved ${difference.saved}, recomputed ${difference.recomputed}.`);
+    }
     results.push(result);
   }
 

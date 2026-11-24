@@ -2,15 +2,19 @@ import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { collectMetrics, newCounters } from '../analytics/Metrics';
 import { cloneConfig, validateConfig, validateLive } from '../experiments/config';
 import { Random } from './Random';
+import { MAX_WORLD_TICKS, parseCheckpoint, validateCheckpoint, type WorldCheckpoint } from './Checkpoint';
 import { World } from './World';
 import type { WorldEvent } from './types';
 import { hypot, atan2 } from './math';
-import { founderGenome, geneticsSeed, inheritGenome, validateGeneticsParameters, type GeneticsParameters } from '../evolution/HereditaryGenetics';
+import { founderGenome, geneticsSeed, inheritGenome, validateGeneticsParameters, GENETICS_VERSION, type GeneticsParameters } from '../evolution/HereditaryGenetics';
 import { GeneticsTracker, type GeneticsMetrics, type GeneticsState } from '../analytics/Genetics';
 import { researchHistory } from '../analytics/ResearchSnapshot';
+import { prepareHabitatEdit, type HabitatEdit } from './HabitatEdit';
+import type { Vec2 } from './types';
 import { SPECIES, type Agent, type AgentAction, type AgentController, type AgentObservation, type AgentView, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type LiveParameters, type Metrics, type SimulationSnapshot, type Species } from './types';
 
-export const ENGINE_VERSION = '1.2.0';
+export const ENGINE_VERSION = '1.3.0';
+const RESTORE = Symbol('validated checkpoint');
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => hypot(a.x - b.x, a.y - b.y);
 const copyMemory = (a: Agent) => ({ ...a.memory, food: a.memory.food ? { ...a.memory.food } : null });
@@ -48,15 +52,43 @@ export class Simulation {
     this.recentEvents.push({ tick: this.tick + 1, kind, agentId: agent.id, x: agent.x, y: agent.y });
   }
 
-  constructor(config: ExperimentConfig, controllers: readonly AgentController[] = BUILTIN_CONTROLLERS) {
-    this.config = validateConfig(config); this.initialConfig = cloneConfig(this.config);
+  constructor(config: ExperimentConfig, controllers: readonly AgentController[] = BUILTIN_CONTROLLERS,
+    restoration?: { token: typeof RESTORE; state: WorldCheckpoint }) {
+    const saved = restoration?.token === RESTORE ? restoration.state : undefined;
+    this.config = validateConfig(config); this.initialConfig = saved?.initialConfig ?? cloneConfig(this.config);
     for (const controller of controllers) this.controllers.set(controller.id, controller);
     for (const s of SPECIES) if (!this.controllers.has(this.config.controllers[s].id)) throw new Error(`Unknown controller: ${this.config.controllers[s].id}`);
     this.random = new Random(this.config.world.habitat ? this.config.seed ^ 0xe0010279 : this.config.seed);
     this.geneticsParameters = this.config.controllers.forager.id === 'heritable-forager' ? validateGeneticsParameters(this.config.controllers.forager.parameters) : null;
     this.geneticsRandom = this.geneticsParameters ? new Random(geneticsSeed(this.config.seed)) : null;
-    this.geneticsTracker = this.geneticsParameters ? new GeneticsTracker() : null;
+    this.geneticsTracker = saved?.genetics ? GeneticsTracker.fromState(saved.genetics) : this.geneticsParameters ? new GeneticsTracker() : null;
     this.world = new World(this.config.world.width, this.config.world.height);
+    if (saved) {
+      this.tick = saved.tick;
+      this.nextId = saved.nextAgentId;
+      this.random.state = saved.randomState;
+      this.world.restoreTerrain(saved.terrain ?? undefined, this.config.agents.perception);
+      this.world.obstacles = saved.obstacles;
+      this.world.obstacleIndex.rebuild(saved.obstacles);
+      this.world.food = saved.food;
+      this.world.nextFoodId = saved.nextFoodId;
+      this.world.nextObstacleId = saved.nextObstacleId;
+      this.world.agents = saved.agents;
+      this.reindex();
+      this.actions = new Map(saved.actions);
+      this.history = saved.history;
+      Object.assign(this.counters, saved.counters);
+      this.commands.push(...saved.commands);
+      this.recentEvents.push(...saved.events);
+      if (saved.genetics && this.geneticsRandom) {
+        this.geneticsRandom.state = saved.genetics.randomState;
+        this.founderGenomes.push(...saved.genetics.founders);
+        this.initialGenetics = saved.genetics.initial;
+        this.postFounderRandomState = saved.genetics.postFounderRandomState;
+        this.geneticsHistory = saved.genetics.history;
+      }
+      return;
+    }
     this.world.initialize(this.config, this.random);
     const total = this.config.agents.population, settings = this.config.agents;
     const counts: Record<Species, number> = { hunter: Math.floor(total * settings.hunterRatio), cooperator: Math.floor(total * settings.cooperativeRatio), random: Math.floor(total * settings.randomRatio), forager: 0 };
@@ -71,14 +103,31 @@ export class Simulation {
     }
   }
   get agents(): Agent[] { return this.world.agents; }
+  /** Detached tick-boundary state. Derived indexes are rebuilt during restoration. */
+  checkpoint(): WorldCheckpoint {
+    return structuredClone({
+      format: 'traittide-world', version: 1, engineVersion: ENGINE_VERSION, geneticsVersion: GENETICS_VERSION,
+      controllerVersions: Object.fromEntries([...this.controllers].map(([id, controller]) => [id, controller.version])),
+      initialConfig: this.initialConfig, config: this.config, worldId: this.world.terrain?.id ?? `classic-${this.config.seed}`,
+      terrain: this.world.terrain ?? null, tick: this.tick, randomState: this.random.state,
+      nextAgentId: this.nextId, nextFoodId: this.world.nextFoodId, nextObstacleId: this.world.nextObstacleId,
+      agents: this.agents, food: [...this.world.food], obstacles: this.world.obstacles, actions: [...this.actions],
+      counters: this.counters, commands: this.commands, history: this.history, events: this.recentEvents,
+      genetics: this.geneticsState() ?? null,
+    });
+  }
+  static restore(input: unknown, controllers: readonly AgentController[] = BUILTIN_CONTROLLERS): Simulation {
+    const state = typeof input === 'string' ? parseCheckpoint(input, controllers) : validateCheckpoint(input, controllers);
+    return new Simulation(state.config, controllers, { token: RESTORE, state });
+  }
   get time(): number { return this.tick * this.config.simulation.fixedDeltaTime; }
-  private spawn(species: Species, parent?: Agent, energy?: number): Agent {
+  private spawn(species: Species, parent?: Agent, energy?: number, placement?: Vec2): Agent {
     const a = this.config.agents, angle = this.random.range(0, Math.PI * 2), traits = parent ? { ...parent.traits, ...(parent.traits.genome ? { genome: [...parent.traits.genome] } : {}) } : {
       speed: a.speed * (species === 'hunter' ? 1.22 : 1) * this.random.range(0.9, 1.1),
       perception: a.perception * (species === 'hunter' ? 1.12 : 1), maxEnergy: species === 'hunter' ? 165 : 140,
       maxAge: a.maxAge * this.random.range(0.85, 1.15),
     };
-    const agent: Agent = { ...this.world.freePosition(this.random, parent), id: this.nextId++, parentId: parent?.id ?? null, generation: parent ? parent.generation + 1 : 0,
+    const agent: Agent = { ...(placement ?? this.world.freePosition(this.random, parent)), id: this.nextId++, parentId: parent?.id ?? null, generation: parent ? parent.generation + 1 : 0,
       species, controller: parent?.controller ?? this.config.controllers[species].id, vx: 0, vy: 0, angle,
       energy: energy ?? this.random.range(65, 105), health: 60, age: 0, traits,
       behavior: 'searching', targetId: null, memory: { food: null, heading: angle }, cooldown: 0,
@@ -91,7 +140,7 @@ export class Simulation {
         ? inheritGenome(parent.traits.genome!, this.geneticsRandom, parameters.mutationRate, parameters.mutationMagnitude)
         : founderGenome(this.geneticsRandom, parameters.founderSpread);
       agent.lineageId = parent ? parent.lineageId : agent.id;
-      this.geneticsTracker.onBirth(agent, parent);
+      this.geneticsTracker.onBirth(agent, parent, placement ? this.tick : undefined);
     }
     return agent;
   }
@@ -105,7 +154,7 @@ export class Simulation {
     const food = this.world.foodIndex.query(agent.x, agent.y, agent.traits.perception).filter(f => f.amount >= 1).sort((a, b) => distance(agent, a) - distance(agent, b) || a.id - b.id).slice(0, 24).map(f => ({ ...f }));
     const allies = nearby.filter(a => isHunter ? a.species === 'hunter' : a.species !== 'hunter').slice(0, 24).map(view);
     const threats = isHunter ? [] : nearby.filter(a => a.species === 'hunter').slice(0, 24).map(view);
-    const prey = isHunter ? nearby.filter(a => a.species !== 'hunter').slice(0, 24).map(view) : [];
+    const prey = isHunter ? nearby.filter(a => a.species !== 'hunter' && !this.world.protectedFromHunting(a)).slice(0, 24).map(view) : [];
     return { tick: this.tick, dt: this.config.simulation.fixedDeltaTime, self: copyAgent(agent), food, allies, threats, prey,
       obstacles: this.world.obstacleIndex.query(agent.x, agent.y, agent.traits.perception).slice(0, 16).map(o => ({ ...o })),
       ...(this.world.terrain ? { terrain: this.world.terrainObservation(agent, agent.traits.perception) } : {}),
@@ -119,8 +168,19 @@ export class Simulation {
     if (clean.predatorEfficiency !== undefined) this.config.agents.predatorEfficiency = clean.predatorEfficiency;
     this.commands.push({ tick: this.tick, type: 'environment', values: clean });
   }
+  applyHabitat(values: HabitatEdit): void {
+    if (this.commands.length >= 10000) throw new Error('Live command limit reached (10,000).');
+    const transaction = prepareHabitatEdit(this.world, this.config, this.counters.introductions ?? 0, values, (species, point) => {
+      this.world.agents.push(this.spawn(species, undefined, undefined, point));
+      this.counters.introductions = (this.counters.introductions ?? 0) + 1;
+    });
+    transaction.apply();
+    if (transaction.edit.tool === 'introduce') this.reindex();
+    this.commands.push({ tick: this.tick, type: 'habitat', values: transaction.edit });
+  }
   step(count = 1): void {
-    if (!Number.isInteger(count) || count < 0 || count > 1e7) throw new Error('Tick count must be an integer from 0 to 10,000,000.');
+    if (!Number.isInteger(count) || count < 0 || count > MAX_WORLD_TICKS) throw new Error('Tick count must be an integer from 0 to 10,000,000.');
+    if (this.tick + count > MAX_WORLD_TICKS) throw new Error('This world has a limit of 10,000,000 ticks. Save or export the current world.');
     for (let n = 0; n < count; n++) this.stepOne();
   }
   private stepOne(): void {
@@ -168,7 +228,7 @@ export class Simulation {
       }
       if (action.attack !== undefined && a.species === 'hunter' && a.cooldown <= 0) {
         const prey = this.byId.get(action.attack);
-        if (prey && prey.species !== 'hunter' && prey.energy > 0 && prey.health > 0 && distance(a, prey) <= 13) {
+        if (prey && prey.species !== 'hunter' && !this.world.protectedFromHunting(prey) && prey.energy > 0 && prey.health > 0 && distance(a, prey) <= 13) {
           prey.health -= 32; a.energy -= 1; a.cooldown = 0.65;
           this.recordEvent('hunting', a);
           if (prey.health <= 0) { a.energy = Math.min(a.traits.maxEnergy, a.energy + Math.max(0, prey.energy) * this.config.agents.predatorEfficiency); this.counters.huntingEvents++; }
@@ -228,7 +288,7 @@ export class Simulation {
   metrics(): Metrics { return collectMetrics(this.tick, this.config.simulation.fixedDeltaTime, this.agents, this.world.food, this.counters, this.initialConfig.agents.population); }
   snapshot(): SimulationSnapshot { return { tick: this.tick, time: this.time, config: cloneConfig(this.config), agents: this.agents.map(copyAgent), food: this.world.food.map(f => ({ ...f })), obstacles: this.world.obstacles.map(o => ({ ...o })), metrics: this.metrics(), history: this.history,
     ...(this.config.world.habitat ? { events: this.recentEvents.map(event => ({ ...event })) } : {}),
-    ...(this.world.terrain ? { terrainId: this.world.terrain.id } : {}),
+    ...(this.world.terrain ? { terrainId: this.world.terrain.id, terrainRevision: this.world.terrain.revision ?? 0 } : {}),
     ...(this.geneticsTracker && this.initialGenetics ? {
       genetics: this.geneticsTracker.metrics(this.agents, this.tick, this.config.simulation.fixedDeltaTime),
       geneticsResearch: { initial: structuredClone(this.initialGenetics), history: researchHistory(this.geneticsHistory), retainedSamples: this.geneticsHistory.length,
@@ -253,7 +313,7 @@ export class Simulation {
   }
   result(createdAt = new Date().toISOString()): ExperimentResult {
     return { format: 'traittide-result', version: 1, engineVersion: ENGINE_VERSION, controllerVersions: Object.fromEntries([...this.controllers].map(([id, c]) => [id, c.version])), name: this.initialConfig.name, createdAt,
-      config: cloneConfig(this.initialConfig), commands: this.commands.map(c => ({ ...c, values: { ...c.values } })), ticks: this.tick, summary: this.metrics(), series: [...this.history], stateHash: this.stateHash(),
+      config: cloneConfig(this.initialConfig), commands: structuredClone(this.commands), ticks: this.tick, summary: this.metrics(), series: [...this.history], stateHash: this.stateHash(),
       ...(this.world.terrain ? { worldId: this.world.terrain.id } : {}),
       ...(this.geneticsTracker ? { genetics: this.geneticsState()! } : {}) };
   }

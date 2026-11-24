@@ -191,10 +191,10 @@ describe('recorded environmental command replay', () => {
   });
 
   it('detaches accepted command values from their source', () => {
-    const source: ExternalCommand[] = [{ tick: 0, type: 'environment', values: { metabolism: 1 } }];
+    const source = [{ tick: 0, type: 'environment', values: { metabolism: 1 } }] satisfies ExternalCommand[];
     const accepted = validateCommands(source, 0);
     source[0].values.metabolism = 8;
-    expect(accepted[0].values.metabolism).toBe(1);
+    expect(accepted[0]).toEqual({ tick: 0, type: 'environment', values: { metabolism: 1 } });
   });
 });
 
@@ -203,7 +203,8 @@ describe('CSV consistency', () => {
     const lines = toCSV(baseline).split('\r\n').map(line => line.split(','));
     const headers = lines[0];
     const index = (key: string) => headers.indexOf(key);
-    expect(headers).toHaveLength(20);
+    expect(headers).toHaveLength(21);
+    expect(headers.at(-1)).toBe('introductions');
     expect(lines.slice(1).map(row => Number(row[index('tick')]))).toEqual([0, 5, 10, 12]);
     for (const row of lines) expect(row).toHaveLength(headers.length);
     const last = lines.at(-1)!;

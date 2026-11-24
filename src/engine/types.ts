@@ -1,6 +1,7 @@
 import type { GeneticsMetrics, GeneticsState } from '../analytics/Genetics';
 import type { GeneticsResearchSnapshot } from '../analytics/ResearchSnapshot';
 import type { HabitatRecipe, TerrainKind } from './Terrain';
+import type { HabitatEdit } from './HabitatEdit';
 
 export const SPECIES = ['forager', 'cooperator', 'hunter', 'random'] as const;
 export type Species = typeof SPECIES[number];
@@ -41,8 +42,10 @@ export interface ExperimentConfig {
   controllers: Record<Species, { id: string; parameters: Record<string, number> }>;
 }
 export interface LiveParameters { regeneration?: number; metabolism?: number; predatorEfficiency?: number }
-export interface ExternalCommand { tick: number; type: 'environment'; values: LiveParameters }
+export type ExternalCommand = { tick: number; type: 'environment'; values: LiveParameters }
+  | { tick: number; type: 'habitat'; values: HabitatEdit };
 export interface Counters {
+  introductions?: number;
   births: number; deaths: number; starvation: number; predation: number; oldAge: number;
   feedingEvents: number; huntingEvents: number; sharingEvents: number; energyShared: number;
   foodConsumed: number; survivalTotal: number; distanceTotal: number;
@@ -62,6 +65,7 @@ export interface WorldEvent extends Vec2 {
   agentId: number;
 }
 export interface SimulationSnapshot {
+  terrainRevision?: number;
   terrainId?: string;
   events?: WorldEvent[];
   tick: number; time: number; config: ExperimentConfig; agents: Agent[]; food: Food[]; obstacles: Obstacle[];

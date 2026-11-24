@@ -9,6 +9,8 @@ export interface GeneratedTerrain {
   readonly version: 1; readonly biome: Biome; readonly seed: number; readonly id: string;
   readonly width: number; readonly height: number; readonly cols: number; readonly rows: number;
   readonly cells: readonly TerrainKind[];
+  readonly revision?: number;
+  readonly sanctuary?: readonly number[];
 }
 
 const CELL_SIZE = 24;
@@ -102,16 +104,19 @@ export function generateTerrain(config: ExperimentConfig): GeneratedTerrain {
     cells: Object.freeze(cells), id: `hab1-${(hash >>> 0).toString(16).padStart(8, '0')}` });
 }
 
-export function terrainAt(t: GeneratedTerrain, x: number, y: number): TerrainKind {
+export function cellAt(t: GeneratedTerrain, x: number, y: number): number {
   const col = Math.min(t.cols - 1, Math.max(0, Math.floor(x * t.cols / t.width)));
   const row = Math.min(t.rows - 1, Math.max(0, Math.floor(y * t.rows / t.height)));
-  return t.cells[row * t.cols + col];
+  return row * t.cols + col;
+}
+
+export function terrainAt(t: GeneratedTerrain, x: number, y: number): TerrainKind {
+  return t.cells[cellAt(t, x, y)];
 }
 
 // Sweep a square four-unit clearance hull against every water tile intersecting
 // the swept bounds. Exact slab intersection covers long moves and clipped corners.
 export function waterContact(t: GeneratedTerrain, from: Vec2, dx: number, dy: number, clearance = 4): number {
-  if (t.biome !== 'wetlands') return 1;
   const cw = t.width / t.cols, ch = t.height / t.rows;
   const left = Math.max(0, Math.floor((Math.min(from.x, from.x + dx) - clearance) / cw));
   const right = Math.min(t.cols - 1, Math.floor((Math.max(from.x, from.x + dx) + clearance) / cw));

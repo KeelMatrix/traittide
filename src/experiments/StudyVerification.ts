@@ -1,3 +1,4 @@
+import type { ExperimentResult } from '../engine/types';
 import type { StudyReport } from './Study';
 
 export interface EvidenceDifference {
@@ -29,11 +30,7 @@ function reportContext(report: StudyReport) {
   return context;
 }
 
-/** Compare the saved completed prefix. Array order and numeric measurements are exact.
- * Report status tracks execution, so a completed prefix can be checked even if the original stopped early.
- * The only omitted result field is its creation timestamp.
- */
-export function compareStudyEvidence(saved: StudyReport, recomputed: StudyReport): StudyVerification {
+function evidenceComparison() {
   const differences: EvidenceDifference[] = [];
   function record(field: string, a: unknown, b: unknown) {
     if (differences.length < MAX_DIFFERENCES) differences.push({ field, saved: preview(a), recomputed: preview(b) });
@@ -51,6 +48,22 @@ export function compareStudyEvidence(saved: StudyReport, recomputed: StudyReport
       }
     } else record(field, a, b);
   }
+  return { differences, compare };
+}
+export function compareExperimentEvidence(saved: ExperimentResult, recomputed: ExperimentResult): EvidenceDifference[] {
+  const { compare, differences } = evidenceComparison();
+  const { createdAt: _savedTime, ...a } = saved;
+  const { createdAt: _newTime, ...b } = recomputed;
+  compare(a, b, 'result');
+  return differences;
+}
+
+/** Compare the saved completed prefix. Array order and numeric measurements are exact.
+ * Report status tracks execution, so a completed prefix can be checked even if the original stopped early.
+ * The only omitted result field is its creation timestamp.
+ */
+export function compareStudyEvidence(saved: StudyReport, recomputed: StudyReport): StudyVerification {
+  const { differences, compare } = evidenceComparison();
   compare(reportContext(saved), reportContext(recomputed), 'study');
   let fingerprintsMatched = 0;
   const checked = Math.min(saved.runs.length, recomputed.runs.length);

@@ -138,7 +138,7 @@ The JSON report has `format: "traittide-natural-selection"`, `version: 1`. It in
 
 The genetics state is version 1 and includes all three hereditary parameters; initial, post-founder, and final RNG states; initial/final gene distributions; bounded history; founder genomes; lineage summaries; and living agent ancestry/genomes. The CSV provides condition, seed, time/tick, heritable population, diversity, lineage counts, generation metrics, births/deaths, changed offspring, all eight means, and all eight variances.
 
-Engine **1.2.0** and the built-in controllers **1.1.0** include local terrain steering. The hereditary operators and genetics state remain version 1.0.0 and version 1 respectively. Classic recipes use configuration version 1. Generated habitats require configuration version 2 and habitat generator version 1. The version 1 experiment result includes `worldId` for a generated run. Replay rejects incompatible engines and configured controllers. A compatible recipe can start a new run. [Generated habitats and evidence](LIVING_WORLDS.md)
+Engine **1.3.0** and the built-in controllers **1.1.0** include local terrain steering. The hereditary operators and genetics state remain version 1.0.0 and version 1 respectively. Classic recipes use configuration version 1. Generated habitats require configuration version 2 and habitat generator version 1. The version 1 experiment result includes `worldId` for a generated run. Replay rejects incompatible engines and configured controllers. A compatible recipe can start a new run. [Generated habitats and evidence](LIVING_WORLDS.md)
 
 The aggregate natural-selection report is a research report, not a browser configuration. Export the separate complete configuration with `--config` and use it as follows:
 

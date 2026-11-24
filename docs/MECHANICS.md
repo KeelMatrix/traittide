@@ -1,6 +1,6 @@
 # TraitTide mechanics and metric definitions
 
-Engine **1.2.0** uses abstract world, energy and simulated-time units. Interpret the results as observations about this artificial ecosystem.
+Engine **1.3.0** uses abstract world, energy and simulated-time units. Interpret the results as observations about this artificial ecosystem.
 
 ## Time and processing order
 

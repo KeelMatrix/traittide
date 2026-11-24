@@ -33,6 +33,10 @@ export function buildLineageSummaries(agents: readonly Agent[], records: readonl
   const summaries = new Map<number, LineageSummary>();
   const counts = new Map<number, number>();
   for (const record of records) {
+    if (record.introduced) {
+      if (foundersByLineage.has(record.lineageId)) throw new Error('Introduced family duplicates an initial founder.');
+      foundersByLineage.set(record.lineageId, { agentId: record.founderId, lineageId: record.lineageId, genome: validateGenome(record.introduced.genome) });
+    }
     const founder = foundersByLineage.get(record.lineageId);
     if (!founder || record.founderId !== founder.agentId || summaries.has(record.lineageId)) throw new Error('Lineage record must identify a unique known founder.');
     if (![record.births, record.deaths, record.living, record.maxGeneration].every(validCount) || record.living !== 1 + record.births - record.deaths) throw new Error('Lineage counters are inconsistent.');

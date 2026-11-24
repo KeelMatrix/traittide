@@ -19,6 +19,7 @@ export interface GeneticsMetrics {
 }
 
 export interface LineageRecord {
+  introduced?: { tick: number; genome: number[] };
   lineageId: number;
   founderId: number;
   births: number;
@@ -61,8 +62,19 @@ export class GeneticsTracker {
   private mutated = 0;
   private maximumGeneration = 0;
 
+  /** Restore cumulative observations, including records whose entire lineage died. */
+  static fromState(state: GeneticsState): GeneticsTracker {
+    const tracker = new GeneticsTracker();
+    for (const record of state.lineages) tracker.records.set(record.lineageId, structuredClone(record));
+    tracker.births = state.final.heritableBirths;
+    tracker.deaths = state.final.heritableDeaths;
+    tracker.mutated = state.final.mutatedOffspring;
+    tracker.maximumGeneration = state.final.maxGeneration;
+    return tracker;
+  }
+
   /** Call once for each founder or offspring, before inserting it into the living population. */
-  onBirth(agent: Agent, parent?: Agent): void {
+  onBirth(agent: Agent, parent?: Agent, introductionTick?: number): void {
     if (!isHeritable(agent)) return;
     const lineageId = lineageOf(agent);
     const genome = validateGenome(agent.traits.genome);
@@ -70,7 +82,8 @@ export class GeneticsTracker {
       if (agent.parentId !== null || agent.generation !== 0 || lineageId !== agent.id || this.records.has(lineageId)) {
         throw new Error('Heritable founder must have its own unique lineage, generation zero, and no parent.');
       }
-      this.records.set(lineageId, { lineageId, founderId: agent.id, births: 0, deaths: 0, living: 1, maxGeneration: 0, extinctAtTick: null });
+      this.records.set(lineageId, { lineageId, founderId: agent.id, births: 0, deaths: 0, living: 1, maxGeneration: 0, extinctAtTick: null,
+        ...(introductionTick === undefined ? {} : { introduced: { tick: introductionTick, genome: [...genome] } }) });
       return;
     }
     if (!isHeritable(parent) || lineageOf(parent) !== lineageId || agent.parentId !== parent.id || agent.generation !== parent.generation + 1) {
@@ -130,6 +143,7 @@ export class GeneticsTracker {
   }
 
   lineages(): LineageRecord[] {
-    return [...this.records.values()].sort((a, b) => a.founderId - b.founderId).map(record => ({ ...record }));
+    return [...this.records.values()].sort((a, b) => a.founderId - b.founderId).map(record => ({ ...record,
+      ...(record.introduced ? { introduced: { ...record.introduced, genome: [...record.introduced.genome] } } : {}) }));
   }
 }

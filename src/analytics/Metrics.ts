@@ -17,7 +17,7 @@ export function collectMetrics(tick: number, dt: number, agents: readonly Agent[
     growthRate: time > 0 && initialPopulation > 0 ? (n - initialPopulation) / initialPopulation / time * 60 : 0,
     averageSurvival: counters.deaths ? counters.survivalTotal / counters.deaths : null,
     births: counters.births, deaths: counters.deaths, foodConsumed: counters.foodConsumed,
-    averageDistance: initialPopulation + counters.births > 0 ? counters.distanceTotal / (initialPopulation + counters.births) : 0,
+    averageDistance: counters.distanceTotal / Math.max(1, initialPopulation + counters.births + (counters.introductions ?? 0)),
     behaviors, counters: { ...counters, behaviorSeconds: { ...counters.behaviorSeconds } },
   };
 }

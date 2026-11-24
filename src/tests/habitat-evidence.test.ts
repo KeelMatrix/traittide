@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Simulation } from '../engine/Simulation';
 import { cloneConfig, DEFAULT_CONFIG } from '../experiments/config';
-import { parseExperiment } from '../experiments/ExperimentRunner';
+import { applyExternalCommand, parseExperiment } from '../experiments/ExperimentRunner';
 import { naturalConfigurations, prepareNaturalCondition } from '../experiments/NaturalSelection';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import { SPECIES, type AgentController } from '../engine/types';
@@ -20,7 +20,7 @@ it('validates the recipe and recorded world identity before reproducing a habita
   const result = sim.result(), imported = parseExperiment(JSON.stringify(result)).result!;
   expect(imported).toEqual(result);
   const replay = new Simulation(imported.config);
-  replay.step(imported.commands[0].tick); replay.applyEnvironment(imported.commands[0].values); replay.step(imported.ticks - replay.tick);
+  replay.step(imported.commands[0].tick); applyExternalCommand(replay, imported.commands[0]); replay.step(imported.ticks - replay.tick);
   expect(replay.result(imported.createdAt)).toEqual(imported);
   expect(() => parseExperiment(JSON.stringify({ ...result, worldId: undefined }))).toThrow(/world identity/);
   expect(() => parseExperiment(JSON.stringify({ ...result, worldId: 'hab1-deadbeef' }))).toThrow(/world identity/);

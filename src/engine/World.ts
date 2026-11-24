@@ -2,7 +2,7 @@ import { Random } from './Random';
 import { SpatialIndex } from './SpatialIndex';
 import type { Agent, ExperimentConfig, Food, Obstacle, Vec2 } from './types';
 import { hypot } from './math';
-import { generateTerrain, movementFactor, terrainAt, waterContact, type GeneratedTerrain } from './Terrain';
+import { cellAt, generateTerrain, movementFactor, terrainAt, waterContact, type GeneratedTerrain } from './Terrain';
 
 const DIAGONAL = Math.SQRT1_2;
 const PROBES = [[1, 0], [DIAGONAL, DIAGONAL], [0, 1], [-DIAGONAL, DIAGONAL], [-1, 0], [-DIAGONAL, -DIAGONAL], [0, -1], [DIAGONAL, -DIAGONAL]];
@@ -20,6 +20,17 @@ export class World {
   }
   foodWithId(id: number): Food | undefined { return this.foodById.get(id); }
   terrain?: GeneratedTerrain;
+  nextFoodId = 0;
+  nextObstacleId = 0;
+  private sanctuary = new Set<number>();
+  restoreTerrain(terrain: GeneratedTerrain | undefined, perception: number): void {
+    this.terrain = terrain;
+    this.sanctuary = new Set(terrain?.sanctuary);
+    this.spawnRange = Math.min(100, perception) * .6;
+  }
+  protectedFromHunting(point: Vec2): boolean {
+    return this.sanctuary.size > 0 && !!this.terrain && this.sanctuary.has(cellAt(this.terrain, point.x, point.y));
+  }
   private spawnRange = 0;
   obstacles: Obstacle[] = [];
   readonly agentIndex = new SpatialIndex<Agent>(80);
@@ -47,6 +58,8 @@ export class World {
       food.push({ ...point, id: i, capacity: config.resources.capacity, amount: config.resources.capacity * random.range(0.5, 1) });
     }
     this.food = food;
+    this.nextFoodId = food.length;
+    this.nextObstacleId = (this.obstacles.at(-1)?.id ?? -1) + 1;
   }
   private initializeHabitat(config: ExperimentConfig): void {
     const t = this.terrain = generateTerrain(config);
@@ -87,8 +100,10 @@ export class World {
       sites.push({ id: i + 1, ...point, capacity: config.resources.capacity, amount: config.resources.capacity * sources.range(.5, 1) });
     }
     this.food = sites;
+    this.nextFoodId = sites.length + 1;
+    this.nextObstacleId = (this.obstacles.at(-1)?.id ?? -1) + 1;
   }
-  private clear(p: Vec2): boolean {
+  clear(p: Vec2): boolean {
     return p.x >= 5 && p.y >= 5 && p.x <= this.width - 5 && p.y <= this.height - 5
       && (!this.terrain || waterContact(this.terrain, p, 0, 0, 5) === 1)
       && this.obstacleIndex.query(p.x, p.y, 45).every(o => hypot(o.x - p.x, o.y - p.y) >= o.radius + 6);
@@ -111,6 +126,15 @@ export class World {
   }
   freePosition(random: Random, near?: Vec2): Vec2 {
     if (this.terrain) {
+      if (!near && !this.food.length) {
+        const t = this.terrain, start = Math.floor(random.next() * t.cells.length);
+        for (let i = 0; i < t.cells.length; i++) {
+          const cell = (start + i) % t.cells.length;
+          const point = { x: (cell % t.cols + .5) * t.width / t.cols, y: (Math.floor(cell / t.cols) + .5) * t.height / t.rows };
+          if (this.clear(point)) return point;
+        }
+        throw new Error('No open ground for a creature. Paint dry ground or remove a rock first.');
+      }
       const anchor = near ?? this.food[Math.floor(random.next() * this.food.length)];
       const range = near ? 15 : this.spawnRange;
       for (let attempt = 0; attempt < 24; attempt++) {

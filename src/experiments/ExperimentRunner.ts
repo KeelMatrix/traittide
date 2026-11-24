@@ -3,7 +3,8 @@ import { generateTerrain } from '../engine/Terrain';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { SPECIES, type Behavior, type Counters, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type Metrics } from '../engine/types';
 import { validateConfig, validateLive } from './config';
-import { validateGeneticsState } from './geneticsPersistence';
+import { validateGeneticsState, validateIntroductionEvidence } from './geneticsPersistence';
+import { MAX_INTRODUCTIONS, validateHabitatEdit } from '../engine/HabitatEdit';
 
 export function validateCommands(input: unknown, endTick: number): ExternalCommand[] {
   if (!Array.isArray(input) || input.length > 10000) throw new Error('Commands must be an array with at most 10,000 entries.');
@@ -11,15 +12,22 @@ export function validateCommands(input: unknown, endTick: number): ExternalComma
   return input.map((entry: unknown) => {
     if (!entry || typeof entry !== 'object') throw new Error('Invalid external command.');
     const c = entry as Partial<ExternalCommand>;
-    if (c.type !== 'environment' || !Number.isInteger(c.tick) || c.tick! < lastTick || c.tick! > endTick) throw new Error('External commands must have ordered ticks within the run.');
+    if (!Number.isInteger(c.tick) || c.tick! < lastTick || c.tick! > endTick) throw new Error('External commands must have ordered ticks within the run.');
     lastTick = c.tick!;
-    return { tick: c.tick!, type: 'environment', values: validateLive(c.values) };
+    if (c.type === 'habitat') return { tick: lastTick, type: c.type, values: validateHabitatEdit(c.values) };
+    if (c.type === 'environment') return { tick: lastTick, type: c.type, values: validateLive(c.values) };
+    throw new Error('Unknown external command.');
   });
+}
+export function applyExternalCommand(sim: Simulation, command: ExternalCommand): void {
+  if (command.tick !== sim.tick) throw new Error('Command tick differs from current world tick.');
+  if (command.type === 'habitat') sim.applyHabitat(command.values);
+  else sim.applyEnvironment(command.values);
 }
 export function runExperiment(config: ExperimentConfig, ticks: number, commands: ExternalCommand[] = []): ExperimentResult {
   if (!Number.isInteger(ticks) || ticks < 0 || ticks > 1e7) throw new Error('Ticks must be an integer from 0 to 10,000,000.');
   const sim = new Simulation(config), events = validateCommands(commands, ticks);
-  for (const event of events) { sim.step(event.tick - sim.tick); sim.applyEnvironment(event.values); }
+  for (const event of events) { sim.step(event.tick - sim.tick); applyExternalCommand(sim, event); }
   sim.step(ticks - sim.tick);
   return sim.result();
 }
@@ -51,6 +59,13 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
     if (typeof r.createdAt !== 'string' || r.createdAt.length > 40 || !Number.isFinite(Date.parse(r.createdAt))) throw new Error('Result creation date is invalid.');
     if (typeof r.stateHash !== 'string' || !/^[0-9a-f]{8}$/.test(r.stateHash)) throw new Error('Result fingerprint must be eight hexadecimal characters.');
     const commands = validateCommands(r.commands, r.ticks), summary = validateMetrics(r.summary, r.ticks, config);
+    let introductions = 0;
+    for (const command of commands) if (command.type === 'habitat') {
+      if (!config.world.habitat) throw new Error('Habitat edits require a generated habitat.');
+      validateHabitatEdit(command.values, Math.ceil(config.world.width / 24) * Math.ceil(config.world.height / 24));
+      if (command.values.tool === 'introduce') introductions += command.values.cells.length;
+    }
+    if (introductions > MAX_INTRODUCTIONS || (summary.counters.introductions ?? 0) !== introductions) throw new Error('Recorded introductions disagree with the summary.');
     if (summary.tick !== r.ticks) throw new Error('Summary tick does not match run length.');
     if (!Array.isArray(r.series) || r.series.length > config.simulation.historyLimit) throw new Error('Invalid or oversized metric history.');
     let lastTick = -1;
@@ -58,6 +73,7 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
     const hereditary = config.controllers.forager.id === 'heritable-forager';
     if (!hereditary && r.genetics !== undefined) throw new Error('Genetics data requires the heritable-forager controller.');
     const genetics = hereditary ? validateGeneticsState(r.genetics, config, r.ticks, summary) : undefined;
+    validateIntroductionEvidence(genetics, commands);
     return { config, result: { format: 'traittide-result', version: 1, engineVersion: ENGINE_VERSION, controllerVersions, name: r.name, createdAt: r.createdAt, ticks: r.ticks, stateHash: r.stateHash, config, commands, summary, series, ...(genetics ? { genetics } : {}), ...(worldId ? { worldId } : {}) } };
   }
   return { config: validateConfig(value) };
@@ -71,10 +87,14 @@ function finite(value: unknown, label: string, min = 0, integer = false): number
   if (typeof value !== 'number' || !Number.isFinite(value) || value < min || (integer && !Number.isInteger(value))) throw new Error(`Invalid ${label} in result metrics.`);
   return value;
 }
-function validateMetrics(value: unknown, endTick: number, config: ExperimentConfig): Metrics {
+export function validateMetrics(value: unknown, endTick: number, config: ExperimentConfig): Metrics {
   const m = object(value, 'Metrics'), speciesInput = object(m.species, 'Species counts'), behaviorsInput = object(m.behaviors, 'Behavior counts');
   const countersInput = object(m.counters, 'Counters'), seconds = object(countersInput.behaviorSeconds, 'Behavior seconds');
   const counters = {} as Counters;
+  if (countersInput.introductions !== undefined) {
+    counters.introductions = finite(countersInput.introductions, 'introductions', 1, true);
+    if (counters.introductions > MAX_INTRODUCTIONS) throw new Error('Too many introductions.');
+  }
   for (const key of ['births', 'deaths', 'starvation', 'predation', 'oldAge', 'feedingEvents', 'huntingEvents', 'sharingEvents'] as const) counters[key] = finite(countersInput[key], key, 0, true);
   for (const key of ['energyShared', 'foodConsumed', 'survivalTotal', 'distanceTotal'] as const) counters[key] = finite(countersInput[key], key);
   counters.behaviorSeconds = Object.fromEntries(BEHAVIORS.map(b => [b, finite(seconds[b], b)])) as Counters['behaviorSeconds'];
@@ -93,9 +113,11 @@ function validateMetrics(value: unknown, endTick: number, config: ExperimentConf
 }
 export function toCSV(result: ExperimentResult): string {
   const rows = result.series.slice();
-  if (rows.at(-1)?.tick !== result.summary.tick) rows.push(result.summary);
-  return ['tick,time,population,forager,cooperator,hunter,random,average_energy,median_energy,available_food,food_energy,births,deaths,average_age,average_survival,growth_per_minute,food_consumed,sharing_events,energy_shared,hunting_events',
-    ...rows.map(m => [m.tick, m.time, m.population, m.species.forager, m.species.cooperator, m.species.hunter, m.species.random, m.averageEnergy, m.medianEnergy, m.availableFood, m.totalFoodEnergy, m.births, m.deaths, m.averageAge, m.averageSurvival ?? '', m.growthRate, m.foodConsumed, m.counters.sharingEvents, m.counters.energyShared, m.counters.huntingEvents].join(',')),
+  // A terminal edit can change population and resources after the last scheduled sample.
+  if (rows.at(-1)?.tick === result.summary.tick) rows.pop();
+  rows.push(result.summary);
+  return ['tick,time,population,forager,cooperator,hunter,random,average_energy,median_energy,available_food,food_energy,births,deaths,average_age,average_survival,growth_per_minute,food_consumed,sharing_events,energy_shared,hunting_events,introductions',
+    ...rows.map(m => [m.tick, m.time, m.population, m.species.forager, m.species.cooperator, m.species.hunter, m.species.random, m.averageEnergy, m.medianEnergy, m.availableFood, m.totalFoodEnergy, m.births, m.deaths, m.averageAge, m.averageSurvival ?? '', m.growthRate, m.foodConsumed, m.counters.sharingEvents, m.counters.energyShared, m.counters.huntingEvents, m.counters.introductions ?? 0].join(',')),
   ].join('\r\n');
 }
 export interface FitnessFunction<T = ExperimentResult> { readonly name: string; evaluate(result: T): number }
