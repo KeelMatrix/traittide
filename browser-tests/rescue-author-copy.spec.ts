@@ -94,7 +94,26 @@ test('edit a saved challenge as a separate copy after reopening and preserve its
   expect(begun.definition).toEqual(copy);
   expect(begun.checkpoint).toEqual(copy.start);
   expect(begun.progress.remaining).toBe(original.budget+1);
+  await page.getByText('Advance or abandon attempt',{exact:true}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await button(page,'Abandon attempt').click();
+  await button(page,'Edit challenge rules').click();
+  await expect(page.getByLabel('Challenge title')).toHaveValue(copy.title);
   expect(errors).toEqual([]);
+});
+
+test('a curated mission opened from a personal authoring session cannot edit an unrelated draft',async({page})=>{
+  await page.goto('./');await button(page,'Start this world').click();
+  await button(page,'Create challenge from this world').click();
+  await button(page,'Back to saved challenges').click();
+  await page.getByRole('article',{name:'Meadow refuge'}).getByRole('button',{name:'Start challenge'}).click();
+  await page.getByText('Advance or abandon attempt',{exact:true}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await button(page,'Abandon attempt').click();
+  await expect(page.getByRole('heading',{name:'Attempt abandoned'})).toBeVisible();
+  await expect(button(page,'Edit challenge rules')).toHaveCount(0);
+  await button(page,'Return to Living Worlds').click();
+  await expect(button(page,'Create challenge from this world')).toBeFocused();
 });
 
 test('an in-flight comparison keeps the selected record paired with its checked outcome',async({page})=>{

@@ -252,7 +252,8 @@ export default function ChallengeWorkspace({source,resumeId,onExit,returnLabel='
     </aside>}
     {screen==='play' && active && <RescueAttempt key={worker.attemptId ?? active.id} def={active} worker={worker} returnLabel={returnLabel} busy={busy} saved={isSaved}
       operated={(action,note)=>void run(action,note)} save={()=>void run(persist)} exportFile={()=>void run(async owned=>{const f=await worker.capture();if(owned()){exportData(f);setNotice('Exported captured world tick '+f.progress.tick+'.');}})}
-      retry={()=>leave('retry')} exit={()=>leave('exit')} shelf={()=>leave('shelf')} variant={origin ? ()=>leave('variant'):undefined} author={authorStart ? ()=>leave('author'):undefined}/>}
+      retry={()=>leave('retry')} exit={()=>leave('exit')} shelf={()=>leave('shelf')} variant={origin ? ()=>leave('variant'):undefined}
+      author={authorStart && authorDef?.id===active.id ? ()=>leave('author'):undefined}/>}
     {screen==='play' && worker.failed && <button className="lw-secondary" disabled={busy} onClick={()=>void run(async owned=>{
       const f=await worker.capture();if(!owned())return;
       // A saved revision can contain an older, unfinished attempt. Recover the
