@@ -1,7 +1,7 @@
 import type { Agent, SimulationSnapshot, Species, Vec2 } from '../engine/types';
 import { Camera } from './Camera';
 import type { GeneratedTerrain } from '../engine/Terrain';
-import { drawBerrySprig, paintTerrain } from './HabitatArt';
+import { drawBerrySprig, drawStone, paintTerrain } from './HabitatArt';
 import { drawAnimal, drawWorldEvents } from './CreatureArt';
 
 export interface RenderOptions {
@@ -16,6 +16,7 @@ export interface RenderOptions {
   batchRunning?: boolean;
   terrain?: GeneratedTerrain | null;
   reducedMotion?: boolean;
+  brush?: { cells: readonly number[]; rejected: boolean };
 }
 
 interface Pose extends Vec2 { angle: number }
@@ -39,10 +40,11 @@ export class CanvasRenderer {
   private interpolation = new Map<number, InterpolatedAgent>();
   private displayedAgents: Agent[] = [];
   private lastSnapshotTick = -1;
+  private lastSnapshot?: SimulationSnapshot;
   private lastSnapshotAt = 0;
   private interpolationDuration = 0;
   private worldKey = '';
-  private landscape?: { terrain: GeneratedTerrain; sheet: HTMLCanvasElement };
+  private landscape?: { terrain: GeneratedTerrain; revision: number; sheet: HTMLCanvasElement };
   private followedId: number | null = null;
   private left = 0;
   private top = 0;
@@ -80,6 +82,7 @@ export class CanvasRenderer {
     this.interpolation.clear();
     this.displayedAgents = [];
     this.lastSnapshotTick = -1;
+    this.lastSnapshot = undefined;
     this.lastSnapshotAt = 0;
     this.interpolationDuration = 0;
     this.landscape = undefined;
@@ -142,10 +145,12 @@ export class CanvasRenderer {
     ctx.clip();
 
     if (options.terrain) {
-      if (this.landscape?.terrain !== options.terrain) {
-        this.landscape = { terrain: options.terrain, sheet: paintTerrain(options.terrain, snapshot.obstacles) };
+      const revision = options.terrain.revision ?? 0;
+      if (this.landscape?.terrain !== options.terrain || this.landscape.revision !== revision) {
+        this.landscape = { terrain: options.terrain, revision, sheet: paintTerrain(options.terrain, []) };
       }
       ctx.drawImage(this.landscape.sheet, 0, 0, width, height);
+      for (const rock of snapshot.obstacles) if (this.visible(rock.x, rock.y, rock.radius + 3)) drawStone(ctx, rock, options.terrain.seed);
       if (options.grid) this.drawTexture(width, height, true);
       for (const food of snapshot.food) if (this.visible(food.x, food.y)) drawBerrySprig(ctx, food);
     } else {
@@ -159,6 +164,18 @@ export class CanvasRenderer {
     if (options.terrain) drawWorldEvents(ctx, snapshot, camera.zoom, Boolean(options.reducedMotion));
     if (selected) this.drawSelection(selected);
     if (options.labels) this.drawLabels(snapshot);
+    if (options.brush && options.terrain) {
+      const { cols, rows } = options.terrain;
+      const cw = width / cols, ch = height / rows;
+      ctx.fillStyle = options.brush.rejected ? '#cc442866' : '#fff4bd66';
+      ctx.strokeStyle = options.brush.rejected ? '#812911' : '#294939';
+      ctx.lineWidth = 1.6 / camera.zoom;
+      for (const cell of options.brush.cells) {
+        const x = cell % cols * cw, y = Math.floor(cell / cols) * ch;
+        ctx.fillRect(x, y, cw, ch);
+        ctx.strokeRect(x, y, cw, ch);
+      }
+    }
 
     ctx.restore();
     ctx.strokeStyle = '#33443b';
@@ -169,7 +186,7 @@ export class CanvasRenderer {
   }
 
   private interpolate(snapshot: SimulationSnapshot, options: RenderOptions, now: number): Agent[] {
-    if (snapshot.tick !== this.lastSnapshotTick) {
+    if (snapshot !== this.lastSnapshot) {
       this.interpolationDuration = this.lastSnapshotTick < 0 ? 0 : Math.min(250, Math.max(16, now - this.lastSnapshotAt));
       const next = new Map<number, InterpolatedAgent>();
       for (const agent of snapshot.agents) {
@@ -180,6 +197,7 @@ export class CanvasRenderer {
       this.interpolation = next;
       this.displayedAgents = [...next.values()].map(agent => agent.displayed);
       this.lastSnapshotTick = snapshot.tick;
+      this.lastSnapshot = snapshot;
       this.lastSnapshotAt = now;
     }
     // Pausing and single-stepping reveal the exact latest state, including on resume.

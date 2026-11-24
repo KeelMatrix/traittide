@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { LocalObservation } from '../components/HabitatCreator';
 import { Simulation } from '../engine/Simulation';
 import { livingWorldConfig } from '../experiments/livingWorld';
 import { CanvasRenderer } from '../rendering/CanvasRenderer';
 import { pigment } from '../rendering/HabitatArt';
+import * as habitatArt from '../rendering/HabitatArt';
 
 // Tests the real renderer with a drawing sink. Chromium separately exercises
 // the Path2D objects, pigments and pixels on the production canvas.
@@ -19,7 +23,7 @@ function surface() {
   return { getContext: () => context, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('habitat illustrations', () => {
   it('uses the same pigment for each cosmetic seed and index regardless of draw order', () => {
@@ -60,5 +64,59 @@ describe('habitat illustrations', () => {
     const next = new Simulation(livingWorldConfig('drylands', 0));
     renderer.render(next.snapshot(), { ...options, terrain: next.world.terrain! }, 1000);
     expect(createElement).toHaveBeenCalledTimes(2);
+  });
+
+  it('redraws revision changes and introduces selectable creatures between two frames of the same tick', () => {
+    const sheets = vi.fn(surface);
+    vi.stubGlobal('document', { createElement: sheets });
+    vi.stubGlobal('Path2D', class {});
+    const sim = new Simulation(livingWorldConfig('meadow', 19));
+    const snapshot = sim.snapshot();
+    const terrain = { ...sim.world.terrain!, revision: 0 };
+    const renderer = new CanvasRenderer(surface());
+    renderer.resize(700, 420, 1);
+    renderer.fit(snapshot);
+    const options = { terrain, trails: false, perception: false, grid: false, labels: false, selectedId: null, follow: false, paused: true };
+    renderer.render(snapshot, options);
+    terrain.revision++;
+    const newcomer = { ...snapshot.agents[0], id: 999, x: 100, y: 100 };
+    const edited = { ...snapshot, agents: [...snapshot.agents, newcomer] };
+    renderer.render(edited, options);
+    const screen = renderer.camera.worldToScreen(100, 100);
+    expect(renderer.pick(screen.x, screen.y, edited)).toBe(999);
+    renderer.render(edited, options);
+    expect(sheets).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws the current solid barriers after a paused placement and removal using the cached terrain sheet', () => {
+    const sheets = vi.fn(surface);
+    vi.stubGlobal('document', { createElement: sheets });
+    vi.stubGlobal('Path2D', class {});
+    const stone = vi.spyOn(habitatArt, 'drawStone');
+    const sim = new Simulation(livingWorldConfig('meadow', 3));
+    const snapshot = sim.snapshot();
+    const renderer = new CanvasRenderer(surface());
+    renderer.resize(700, 420, 1); renderer.fit(snapshot);
+    const options = { terrain: sim.world.terrain!, trails: false, perception: false, grid: false, labels: false, selectedId: null, follow: false, paused: true };
+    const added = { id: 999, x: 100, y: 100, radius: 9 };
+    renderer.render({ ...snapshot, obstacles: [added] }, options);
+    expect(stone).toHaveBeenCalledWith(expect.anything(), added, snapshot.config.seed);
+    stone.mockClear();
+    renderer.render({ ...snapshot, obstacles: [] }, options);
+    expect(stone).not.toHaveBeenCalled();
+    expect(sheets).toHaveBeenCalledOnce();
+  });
+
+  it('reports underlying terrain and rock clearance at the observed cell center', () => {
+    const sim = new Simulation(livingWorldConfig('meadow', 1));
+    const terrain = sim.world.terrain!, snapshot = sim.snapshot();
+    const cell = terrain.cells.indexOf('grass');
+    const x = (cell % terrain.cols + .5) * terrain.width / terrain.cols;
+    const y = (Math.floor(cell / terrain.cols) + .5) * terrain.height / terrain.rows;
+    const observe = (distance: number) => renderToStaticMarkup(createElement(LocalObservation, {
+      cell, terrain, snapshot: { ...snapshot, obstacles: [{ id: 1, x: x + distance, y, radius: 9 }] },
+    }));
+    expect(observe(12)).toContain('Dry ground · Rock blocks cell center');
+    expect(observe(14)).not.toContain('Rock blocks cell center');
   });
 });

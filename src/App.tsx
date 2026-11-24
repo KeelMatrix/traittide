@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowUpFromLine, ArrowUpRight, BookOpen, ChevronRight, CircleHelp, CirclePause, Dices, FlaskConical, Leaf, Pause, Play, RotateCcw, Save, SkipForward, Sprout, Users, X, Zap } from 'lucide-react';
 import { DEFAULT_CONFIG, cloneConfig, validateConfig } from './experiments/config';
 import type { ExperimentConfig, ExperimentResult } from './engine/types';
+import { compareExperimentEvidence } from './experiments/StudyVerification';
 import { parseExperiment, toCSV } from './experiments/ExperimentRunner';
 import { download, loadRuns, storeRuns } from './experiments/storage';
 import { clearError, exportResult, getStore, onBatchComplete, send, startWorker, stopWorker, useSimulation } from './store';
@@ -16,6 +17,10 @@ import { LineageObservatory } from './components/LineageObservatory';
 import { freezeAgentStrategy } from './analytics/LineageResearch';
 import { useStudy } from './useStudy';
 import { LivingWorld, WorldSelection } from './components/LivingWorlds';
+import { MyWorlds } from './components/MyWorlds';
+import { BIOME_NAMES } from './experiments/livingWorld';
+import { usePersonalWorlds } from './usePersonalWorlds';
+import { endHabitatEdit } from './store';
 import { freshWorldSeed, useWorldPreview } from './useWorldPreview';
 
 const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -37,13 +42,27 @@ export default function App() {
   const [runs, setRuns] = useState<ExperimentResult[]>(loadRuns), [showExperiments, setShowExperiments] = useState(false), [showHelp, setShowHelp] = useState(false);
   const [notice, setNotice] = useState<string | null>(null), [localError, setLocalError] = useState<string | null>(null);
   const [imported, setImported] = useState<ExperimentResult | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null), replayExpected = useRef<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null), replayExpected = useRef<ExperimentResult | null>(null);
   const importRequest = useRef(0), runsRef = useRef(runs);
   const [unsavedRuns, setUnsavedRuns] = useState<Set<ExperimentResult>>(new Set());
   useEffect(() => () => { ++importRequest.current; stopWorker(); }, []);
   const [awaitingEpoch, setAwaitingEpoch] = useState<number | null>(null);
   const worldStarting = awaitingEpoch !== null && awaitingEpoch === epoch;
+  const worlds = usePersonalWorlds(cp => {
+    ++importRequest.current;
+    setActiveConfig(cloneConfig(cp.initialConfig));
+    setDraft(cloneConfig(cp.config));
+    setSelectedId(null); setSelectedLineageId(null); setFollow(false);
+    replayExpected.current = null; setImported(null); setAwaitingEpoch(null);
+    setWorkspace('worlds'); setShowSelection(false); setShowExperiments(false);
+  }, setNotice, setLocalError);
+  const { confirmReplacement, fresh } = worlds;
+  const library = <MyWorlds worlds={worlds.cards} activeId={worlds.active?.id ?? null} dirty={worlds.dirty} busy={worlds.busy}
+    onOpen={worlds.open} onRename={worlds.rename} onDuplicate={worlds.duplicate} onExport={worlds.exportWorld}
+    onDelete={worlds.remove} onImport={worlds.importWorld}/>;
   function openLab() {
+    if (getStore().status.editing) void endHabitatEdit().catch(e => setLocalError(e.message));
+    worlds.invalidate();
     if (getStore().connection === 'stopped') startWorker(activeConfig);
     setWorkspace('lab');
   }
@@ -71,7 +90,12 @@ export default function App() {
   }, []);
   useEffect(() => onBatchComplete(result => {
     const saved = saveRun(result);
-    if (replayExpected.current) { if (result.stateHash !== replayExpected.current) setLocalError(`Reproduction mismatch: expected ${replayExpected.current}, received ${result.stateHash}.`); else if (saved) setNotice(`Replay fingerprint matched · state ${result.stateHash}`); replayExpected.current = null; }
+    if (replayExpected.current) {
+      const [difference] = compareExperimentEvidence(replayExpected.current, result);
+      if (difference) setLocalError(`Replay differs at ${difference.field}. Saved ${difference.saved}, recomputed ${difference.recomputed}.`);
+      else if (saved) setNotice('Replay matched all saved measurements.');
+      replayExpected.current = null;
+    }
   }), [saveRun]);
   useEffect(() => { if (!notice) return; const timeout = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(timeout); }, [notice]);
   useEffect(() => {
@@ -93,6 +117,8 @@ export default function App() {
   const restart = useCallback((config: ExperimentConfig, play = false) => {
     try {
       const clean = browserConfig(config);
+      if (!confirmReplacement()) return false;
+      fresh(clean.world.habitat ? BIOME_NAMES[clean.world.habitat.biome] : undefined);
       ++importRequest.current;
       const state = getStore();
       if (state.connection === 'failed' || state.connection === 'stopped') startWorker(clean, !play);
@@ -106,7 +132,7 @@ export default function App() {
       replayExpected.current = null;
       return true;
     } catch (e) { setLocalError((e as Error).message); return false; }
-  }, []);
+  }, [confirmReplacement, fresh]);
   function startWorld(config: ExperimentConfig) {
     const previous = getStore().epoch;
     if (restart(config, true)) {
@@ -117,6 +143,7 @@ export default function App() {
   const newSeed = useCallback(() => restart({ ...activeConfig, seed: crypto.getRandomValues(new Uint32Array(1))[0] }), [activeConfig, restart]);
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      if (getStore().status.editing || event.defaultPrevented) return;
       if (event.key === 'Escape') { setSelectedId(null); setSelectedLineageId(null); setFollow(false); setShowExperiments(false); setShowHelp(false); return; }
       if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.target.tagName === 'BUTTON' && event.code === 'Space'))) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -138,9 +165,11 @@ export default function App() {
   const runBatch = (ticks: number, result?: ExperimentResult) => {
     try {
       const config = browserConfig(result?.config ?? draft);
+      if (!confirmReplacement()) return;
+      fresh(config.world.habitat ? BIOME_NAMES[config.world.habitat.biome] : undefined);
       ++importRequest.current;
       setActiveConfig(cloneConfig(config)); setDraft(cloneConfig(config)); setSelectedId(null); setSelectedLineageId(null); setFollow(false); setShowExperiments(false);
-      replayExpected.current = result?.stateHash ?? null;
+      replayExpected.current = result ?? null;
       send({ type: 'batch', config, ticks, commands: result?.commands });
     } catch (e) { setLocalError((e as Error).message); }
   };
@@ -179,14 +208,16 @@ export default function App() {
     }}/>
     </>}
     {displayedError && <div className="error-banner" role="alert"><strong>Experiment needs attention</strong><span>{displayedError}</span><button aria-label="Dismiss error" onClick={() => { setLocalError(null); clearError(); }}><X size={16}/></button></div>}
+    {connection === 'failed' && worlds.active?.fallback && <button className="secondary" onClick={() => worlds.exportWorld()}>Export last captured world</button>}
     {connection === 'failed' && <button className="secondary" onClick={() => workspace === 'worlds' && activeConfig.world.habitat ? startWorld(activeConfig) : restart(activeConfig)}>Restart simulation worker</button>}
     {notice && <div className="toast" role="status"><span className="tiny-dot"/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14}/></button></div>}
     {workspace === 'worlds' ? (
-      showSelection ? <WorldSelection preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
+      showSelection ? <WorldSelection library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
         onReturn={activeConfig.world.habitat && snapshot && connection === 'ready' ? () => setShowSelection(false) : undefined}/> :
       snapshot && terrain && !worldStarting && connection === 'ready' ?
-        <LivingWorld snapshot={snapshot} terrain={terrain} status={status} selectedId={selectedId} onSelect={setSelectedId}
-          follow={follow} onFollow={setFollow} onChoose={() => setShowSelection(true)} onRestart={() => startWorld(activeConfig)} onExport={() => exportData('json')}/> :
+        <LivingWorld key={epoch} library={library} worldName={worlds.active?.name ?? activeConfig.name} draftName={worlds.draftName} onNameChange={worlds.changeName} dirty={worlds.dirty}
+          saving={worlds.busy} onSave={worlds.save} onExportWorld={() => worlds.exportWorld()} snapshot={snapshot} terrain={terrain} status={status} selectedId={selectedId} onSelect={setSelectedId}
+          follow={follow} onFollow={setFollow} onChoose={() => { worlds.invalidate(); if (status.editing) void endHabitatEdit().catch(e => setLocalError(e.message)); setShowSelection(true); }} onRestart={() => startWorld(activeConfig)} onExport={() => exportData('json')}/> :
         <main className="lw-page"><p role="status">{connection === 'failed' ? 'The world stopped.' : 'Starting the selected habitat…'}</p>
           <button className="lw-secondary" onClick={() => setShowSelection(true)}>Choose another world</button></main>
     ) : <><main className="workstation">

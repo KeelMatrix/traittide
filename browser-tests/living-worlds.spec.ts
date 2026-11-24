@@ -92,6 +92,7 @@ test('starts the previewed habitat, follows a creature and replays the downloade
   expect(saved.worldId).toBe(identity);
   const replay = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', 'scripts/headless.ts', '--input', file], { encoding: 'utf8' }));
   expect({ ...replay, createdAt: saved.createdAt }).toEqual(saved);
+  page.once('dialog', dialog => dialog.accept());
   await button(page, 'Restart this world').click();
   await expect(button(page, 'Pause simulation')).toBeVisible();
   await expect(page.getByTestId('world-id')).toHaveText(identity);

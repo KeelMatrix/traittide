@@ -92,7 +92,7 @@ function paintPatch(c: Ink, terrain: GeneratedTerrain, kind: TerrainKind, ink: s
 }
 
 /**
- * Rasterized once per generated world. Edges follow the actual collision cells.
+ * Rasterized once per terrain revision. Edges follow the actual collision cells.
  * Adjacent tiles share base paint and a continuous wash across their boundaries.
  */
 export function paintTerrain(terrain: GeneratedTerrain, obstacles: readonly Obstacle[]): HTMLCanvasElement {
@@ -162,6 +162,24 @@ export function paintTerrain(terrain: GeneratedTerrain, obstacles: readonly Obst
   const wash = c.createLinearGradient(0, 0, width, height);
   wash.addColorStop(0, '#f9edbc28'); wash.addColorStop(.55, '#f8ebbc00'); wash.addColorStop(1, '#34544817');
   c.fillStyle = wash; c.fillRect(0, 0, width, height);
+  if (terrain.sanctuary?.length) {
+    const marked = new Set(terrain.sanctuary);
+    c.fillStyle = '#f7dc8645';
+    c.strokeStyle = '#6c4d20';
+    c.lineWidth = 1.5;
+    c.setLineDash([4, 3]);
+    c.beginPath();
+    for (const cell of marked) {
+      const col = cell % cols, x = col * dx, y = Math.floor(cell / cols) * dy;
+      c.fillRect(x, y, dx, dy);
+      if (!col || !marked.has(cell - 1)) { c.moveTo(x + 1, y); c.lineTo(x + 1, y + dy); }
+      if (col === cols - 1 || !marked.has(cell + 1)) { c.moveTo(x + dx - 1, y); c.lineTo(x + dx - 1, y + dy); }
+      if (!marked.has(cell - cols)) { c.moveTo(x, y + 1); c.lineTo(x + dx, y + 1); }
+      if (!marked.has(cell + cols)) { c.moveTo(x, y + dy - 1); c.lineTo(x + dx, y + dy - 1); }
+    }
+    c.stroke();
+    c.setLineDash([]);
+  }
   for (const obstacle of obstacles) drawStone(c, obstacle, seed);
   return sheet;
 }

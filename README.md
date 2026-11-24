@@ -1,6 +1,6 @@
 # TraitTide
 
-TraitTide is an experimental, local-first ecosystem simulator. Explore a seeded habitat, follow one creature as it feeds or flees, then open Lab to investigate what changed. Every creature on the map belongs to the same simulation that produces the research reports.
+TraitTide is an experimental, local-first ecosystem simulator. Shape a habitat, follow a creature as it feeds or flees, and save the living population to continue another day. Lab shows observations from the same simulation.
 
 ![A generated TraitTide habitat in Living Worlds](docs/images/living-worlds.png)
 
@@ -23,9 +23,10 @@ On Windows, use `npm.cmd` if PowerShell blocks the npm script shim. You can also
 ## Explore your first world
 
 1. Choose **Meadow**, **Drylands** or **Wetlands**. The preview shows the actual founder population and food sites. **New seed** generates another layout. **Advanced seed** accepts an explicit seed, including zero.
-2. Choose **Start this world**. Click a creature, or use **Inspect a creature**, then **Follow creature**. Its field notes describe its current action. Use **Pause** and **Step** to see a single fixed tick.
-3. Choose **Lab** to see the same population, genealogy and metrics. Returning to **Living Worlds** preserves the run. **Choose another world** previews alternatives while the current run keeps its playback state.
-4. Choose **Export result** to retain the recipe, tick count, live parameter changes, measurements and final fingerprint. **Restart this world** begins the original recipe again.
+2. Choose **Start this world**, then **Edit habitat**. Paint **Deep water** on an empty patch and add a **Shallow crossing**. Use **Plant food** near the water and **Introduce creature** on clear ground.
+3. Choose **Resume**. Click a creature or use **Inspect a creature**, then **Follow creature**. Open **Lab** for the same population, genealogy and measurements.
+4. In Living Worlds, pause, give the habitat a **World name** and choose **Save world**. After closing and reopening the app, expand **My Worlds** and choose **Continue**. The population opens paused at its saved tick.
+5. **Duplicate** a saved world to try a different intervention. **Export world** downloads a resumable checkpoint. **Export result** records measurements, interventions and the recipe for replay.
 
 Meadow has fertile patches, drylands has fewer and slower-regrowing food sites, and wetlands channels travel through shallow crossings. The hare, badger, fox and beetle silhouettes represent four simulated roles. In the beginner worlds, hares inherit individual behavioral parameters. Badgers, foxes and beetles use fixed policies. The offline optimizer can fit one shared set of forager parameters between runs. [Living Worlds field guide](docs/LIVING_WORLDS.md)
 
@@ -44,6 +45,12 @@ npm run headless -- --input output/wetlands.json --output output/wetlands-replay
 ```
 
 The seed identifies randomness within a recipe. Reproduction also requires its settings, generator and engine versions, command log and horizon. Reports replay from the beginning. A matching fingerprint alone cannot authenticate every supplied measurement.
+
+To continue a downloaded checkpoint directly, supply the number of additional ticks and a new output path.
+
+```sh
+npm run headless -- --checkpoint my-world.json --ticks 300 --output continued.json
+```
 
 ## Ask a paired research question
 
