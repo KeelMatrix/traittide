@@ -1,3 +1,4 @@
+import { ENVIRONMENT_COLUMNS, sampleEnvironmentCSV } from './environmentCSV';
 import { ENGINE_VERSION, Simulation } from '../engine/Simulation';
 import type { ExperimentConfig, ExperimentResult } from '../engine/types';
 import { cloneConfig, validateConfig } from './config';
@@ -101,17 +102,18 @@ export function runNaturalSelection(
   };
 }
 
-export function naturalSelectionCSV(report: NaturalSelectionReport): string {
+export function naturalSelectionCSV(report: Pick<NaturalSelectionReport, 'conditions'>): string {
   const header = ['condition', 'seed', 'tick', 'time', 'population', 'diversity', 'living_lineages', 'extinct_lineages', 'max_generation', 'mean_generation', 'heritable_births', 'heritable_deaths', 'mutated_offspring',
-    ...GENE_DEFINITIONS.map(gene => `mean_${gene.name}`), ...GENE_DEFINITIONS.map(gene => `variance_${gene.name}`)];
+    ...GENE_DEFINITIONS.map(gene => `mean_${gene.name}`), ...GENE_DEFINITIONS.map(gene => `variance_${gene.name}`), ...ENVIRONMENT_COLUMNS];
   const rows: (string | number)[][] = [];
   for (const condition of report.conditions) {
     const genetics = condition.result.genetics!;
+    const environmental = sampleEnvironmentCSV(condition.result);
     const samples = genetics.history.slice();
     if (samples.at(-1)?.tick !== genetics.final.tick) samples.push(genetics.final);
     for (const sample of samples) rows.push([condition.name, condition.result.config.seed, sample.tick, sample.time, sample.population, sample.diversity,
       sample.livingLineages, sample.extinctLineages, sample.maxGeneration, sample.meanGeneration, sample.heritableBirths, sample.heritableDeaths, sample.mutatedOffspring,
-      ...sample.meanGenes, ...sample.geneVariances]);
+      ...sample.meanGenes, ...sample.geneVariances, ...environmental(sample.tick)]);
   }
   return [header.join(','), ...rows.map(row => row.join(','))].join('\r\n');
 }

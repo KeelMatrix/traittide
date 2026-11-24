@@ -1,3 +1,4 @@
+import { ENVIRONMENT_COLUMNS, sampleEnvironmentCSV } from './environmentCSV';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { ENGINE_VERSION } from '../engine/Simulation';
 import type { ExperimentConfig } from '../engine/types';
@@ -172,12 +173,13 @@ export function aggregateStudy(report: Pick<StudyReport, 'setup' | 'runs'>) {
 
 export function studyCSV(report: StudyReport): string {
   const keys = Object.keys(STUDY_METRICS) as StudyMetric[];
-  const rows = ['seed,condition,run_status,ticks,state_hash,' + keys.join(',')];
+  const rows = ['seed,condition,run_status,ticks,state_hash,' + [...keys, ...ENVIRONMENT_COLUMNS].join(',')];
   for (const job of plan(report.setup)) {
     const run = report.runs.find(row => row.name === job.name && row.result.config.seed === job.config.seed);
     const values = run && studyValues(run);
+    const environment = run ? sampleEnvironmentCSV(run.result)(run.result.ticks) : ENVIRONMENT_COLUMNS.map(() => '');
     rows.push([job.config.seed, job.name, run ? 'completed' : report.status === 'completed' ? 'incomplete' : report.status,
-      run?.result.ticks ?? '', run?.result.stateHash ?? '', ...keys.map(key => values?.[key] ?? '')].join(','));
+      run?.result.ticks ?? '', run?.result.stateHash ?? '', ...keys.map(key => values?.[key] ?? ''), ...environment].join(','));
   }
   return rows.join('\n') + '\n';
 }

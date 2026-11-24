@@ -1,3 +1,4 @@
+import { ENVIRONMENT_COLUMNS, sampleEnvironmentCSV } from './environmentCSV';
 import { validateChronicle } from '../analytics/chronicleValidation';
 import { validateEnvironmentEvidence } from '../engine/Environment';
 import { Simulation, ENGINE_VERSION } from '../engine/Simulation';
@@ -77,8 +78,9 @@ export function toCSV(result: ExperimentResult): string {
   // A terminal edit can change population and resources after the last scheduled sample.
   if (rows.at(-1)?.tick === result.summary.tick) rows.pop();
   rows.push(result.summary);
-  return ['tick,time,population,forager,cooperator,hunter,random,average_energy,median_energy,available_food,food_energy,births,deaths,average_age,average_survival,growth_per_minute,food_consumed,sharing_events,energy_shared,hunting_events,introductions',
-    ...rows.map(m => [m.tick, m.time, m.population, m.species.forager, m.species.cooperator, m.species.hunter, m.species.random, m.averageEnergy, m.medianEnergy, m.availableFood, m.totalFoodEnergy, m.births, m.deaths, m.averageAge, m.averageSurvival ?? '', m.growthRate, m.foodConsumed, m.counters.sharingEvents, m.counters.energyShared, m.counters.huntingEvents, m.counters.introductions ?? 0].join(',')),
+  const environmental = sampleEnvironmentCSV(result);
+  return ['tick,time,population,forager,cooperator,hunter,random,average_energy,median_energy,available_food,food_energy,births,deaths,average_age,average_survival,growth_per_minute,food_consumed,sharing_events,energy_shared,hunting_events,introductions,seed,' + ENVIRONMENT_COLUMNS.join(','),
+    ...rows.map(m => [m.tick, m.time, m.population, m.species.forager, m.species.cooperator, m.species.hunter, m.species.random, m.averageEnergy, m.medianEnergy, m.availableFood, m.totalFoodEnergy, m.births, m.deaths, m.averageAge, m.averageSurvival ?? '', m.growthRate, m.foodConsumed, m.counters.sharingEvents, m.counters.energyShared, m.counters.huntingEvents, m.counters.introductions ?? 0, result.config.seed, ...environmental(m.tick)].join(',')),
   ].join('\r\n');
 }
 export interface FitnessFunction<T = ExperimentResult> { readonly name: string; evaluate(result: T): number }

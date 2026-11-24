@@ -63,12 +63,14 @@ export function FamilyRecord({ id, snapshot, selectedId, journal, onJournalChang
   const [chosen, setChosen] = useState<number | null>(null);
   const record = snapshot.geneticsResearch?.lineages.find(r => r.lineageId === id);
   const living = snapshot.agents.filter(a => a.lineageId === id);
-  const member = living.find(a => a.id === chosen) ?? living.find(a => a.id === selectedId) ?? living[0];
+  const member = living.find(a => a.id === chosen) ?? living.find(a => a.id === selectedId) ?? living.at(0);
   const pageSize = 8;
   const page = member ? Math.floor(living.indexOf(member) / pageSize) : 0;
   const shown = living.slice(page * pageSize, (page + 1) * pageSize);
   const facts = snapshot.chronicle ? storyForFamily(snapshot.chronicle, id) : [];
-  const ancestry = member && knownAncestry(member, living, facts);
+  const participant = !member && facts.find(f => 'agentId' in f);
+  const subject = member ?? (participant ? { id: participant.agentId, parentId: participant.parentId } : undefined);
+  const ancestry = subject && knownAncestry(subject, living, facts);
   const name = journal.families.find(f => f.id === id)?.name;
   return <section className="lw-family" aria-label="Selected family">
     <span className="lw-overline"><Users size={14}/> Family record</span>
@@ -77,7 +79,7 @@ export function FamilyRecord({ id, snapshot, selectedId, journal, onJournalChang
       {' '}{record.births} natural births · {record.deaths} deaths · highest generation {record.maxGeneration}.</p>}
     <p>{living.length} living {living.length === 1 ? 'member' : 'members'}, including {living.filter(a => a.parentId !== null).length} descendants.
       {record?.extinctAtTick != null && ' Last member died at tick ' + record.extinctAtTick + '.'}</p>
-    {member && ancestry && <><label>Living family member<select value={member.id} onChange={e => setChosen(Number(e.target.value))}>
+    {member && <><label>Living family member<select value={member.id} onChange={e => setChosen(Number(e.target.value))}>
       {shown.map(a => <option key={a.id} value={a.id}>{journal.creatures.find(b => b.id === a.id)?.name || 'Creature'} #{a.id} · generation {a.generation}</option>)}
     </select></label>
       {living.length > pageSize && <div className="lw-pages">
@@ -85,11 +87,12 @@ export function FamilyRecord({ id, snapshot, selectedId, journal, onJournalChang
         <span>{page + 1} / {Math.ceil(living.length / pageSize)}</span>
         <button className="lw-link" disabled={(page + 1) * pageSize >= living.length} onClick={() => setChosen(living[(page + 1) * pageSize].id)}>More members</button>
       </div>}
-      <p className="lw-ancestry">Known ancestry, child to parent<br/><strong>{ancestry.ids.map(i => '#' + i).join(' ← ')}</strong>
-        <small>{ancestry.missing ? 'Earlier parental detail is unavailable.' : ancestry.longer ? 'Showing the nearest eight parents.' : 'Earliest known member has no recorded parent.'}</small></p>
       <button className="lw-secondary" onClick={() => onInspect(member.id)}>Inspect family member</button>
     </>}
     {!member && <p>No living family members to follow. Retained family facts remain in the chronicle.</p>}
+    {ancestry ? <p className="lw-ancestry">Known ancestry, child to parent<br/><strong>{ancestry.ids.map(i => '#' + i).join(' ← ')}</strong>
+      <small>{ancestry.missing ? 'Earlier parental detail is unavailable.' : ancestry.longer ? 'Showing the nearest eight parents.' : 'Earliest known member has no recorded parent.'}</small></p>
+      : <p>Individual ancestry details are unavailable.</p>}
     <BookmarkControl subject="family" id={id} journal={journal} onJournalChange={onJournalChange}/>
     <button className="lw-link" onClick={onClose}>Close family record</button>
   </section>;

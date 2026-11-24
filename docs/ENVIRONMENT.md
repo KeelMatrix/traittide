@@ -26,6 +26,8 @@ The engine owns the schedule in `src/engine/Environment.ts`. One independent Mul
 
 Each experiment result carries the complete regional sequence in `environment.dryRegions`, one digit per onset. Digits 0, 1, 2, 3 mean northwest, northeast, southwest, southeast. With a 10-million-tick result ceiling, the sequence has at most 27,778 digits. Together with the initial recipe, engine version, tick and command log it identifies every pressure that governed regeneration. Paired studies share one exogenous schedule per seed across their conditions. A replay compares the recomputed measurements as well as the fingerprints.
 
+Measurement and study CSV files include the engine version, mode, phase, dry stage, active region and cumulative number of spells. The final column spells out newly affected quadrant names since the preceding retained row of that condition. The first row includes earlier spells even when metric samples have aged out. A completed study summary row includes the entire regional schedule for that condition. JSON also contains the full recipe and intervention log needed for replay.
+
 To run one family grove from a terminal, print its ordinary experiment result with this command.
 
 ```powershell

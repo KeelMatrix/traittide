@@ -9,7 +9,7 @@ export function ObservationGuide() {
   return <details className="lw-observation-guide"><summary><BookOpen size={15}/> Field guide to observation</summary>
     <ol><li>Inspect a hare. Give it a name and bookmark it, or open its family record.</li>
       <li>Resume and watch the season. Open local conditions to compare plant reserves and regrowth across regions.</li>
-      <li>Choose a tick in the world chronicle. Inspect a surviving participant or find the recorded location on today's map.</li>
+      <li>Choose a tick in the world chronicle. Inspect a surviving participant or find the recorded location on the current map.</li>
       <li>To intervene, enter Edit habitat, plant food and resume. Check the plant's reserve as ticks pass.</li>
       <li>Inspect a living family member. Save the world and reopen it from My Worlds to continue following the family.</li></ol>
   </details>;

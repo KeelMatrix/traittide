@@ -3,8 +3,9 @@ import { CYCLE_TICKS, EnvironmentDynamics, REGIONS, environmentAtTick, localRege
 import { Simulation } from '../engine/Simulation';
 import { SimulationClock } from '../engine/SimulationClock';
 import { livingWorldConfig } from '../experiments/livingWorld';
-import { parseExperiment } from '../experiments/ExperimentRunner';
-import { naturalConfigurations, prepareNaturalCondition } from '../experiments/NaturalSelection';
+import { parseExperiment, toCSV } from '../experiments/ExperimentRunner';
+import { studyCSV, StudyRunner } from '../experiments/Study';
+import { naturalConfigurations, naturalSelectionCSV, prepareNaturalCondition } from '../experiments/NaturalSelection';
 import type { Biome } from '../engine/Terrain';
 
 function fixture(biome: Biome = 'meadow', seed = 24) {
@@ -92,6 +93,28 @@ describe('tick-driven seasonal ecology', () => {
     const broken = structuredClone(records[0]);
     broken.environment.dryRegions = broken.environment.dryRegions.slice(1);
     expect(() => parseExperiment(JSON.stringify(broken))).toThrow(/Environmental schedule/);
+  });
+
+  it('exports each spell exactly once per condition in every CSV even with pruned metric history', () => {
+    const config = fixture('wetlands', 24);
+    config.simulation.historyLimit = 2;
+    config.simulation.sampleInterval = 75;
+    const runner = new StudyRunner({ config, seeds:[24], ticks:905, isogenic:false });
+    runner.advance(905);
+    runner.stop('cancelled');
+    const completed = runner.report.runs[0].result;
+    expect(completed.series[0].tick).toBeGreaterThan(480);
+    const expected = Array.from(completed.environment.dryRegions, digit => REGIONS[Number(digit)]);
+    expect(expected).toHaveLength(3);
+    for (const csv of [toCSV(completed), naturalSelectionCSV({ conditions:runner.report.runs }), studyCSV(runner.report)]) {
+      const [header, ...rows] = csv.trimEnd().split(/\r?\n/).map(row => row.split(','));
+      const weather = header.indexOf('dry_regions_since_previous_row');
+      const observed = rows.flatMap(row => row[weather].split(' ').filter(Boolean));
+      expect(observed).toEqual(expected);
+      const first = rows[0];
+      expect(first[header.indexOf('environment_mode')]).toBe('seasonal');
+      expect(Number(first[header.indexOf('dry_spells_started')])).toBeGreaterThanOrEqual(2);
+    }
   });
 
   it('retains the constant ecology while refusing impossible environment or version fields', () => {
