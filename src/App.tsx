@@ -38,7 +38,9 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null), [localError, setLocalError] = useState<string | null>(null);
   const [imported, setImported] = useState<ExperimentResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null), replayExpected = useRef<string | null>(null);
-  useEffect(() => stopWorker, []);
+  const importRequest = useRef(0), runsRef = useRef(runs);
+  const [unsavedRuns, setUnsavedRuns] = useState<Set<ExperimentResult>>(new Set());
+  useEffect(() => () => { ++importRequest.current; stopWorker(); }, []);
   const [awaitingEpoch, setAwaitingEpoch] = useState<number | null>(null);
   const worldStarting = awaitingEpoch !== null && awaitingEpoch === epoch;
   function openLab() {
@@ -46,17 +48,30 @@ export default function App() {
     setWorkspace('lab');
   }
   function openWorlds() {
+    ++importRequest.current;
     setShowExperiments(false);
     if (!activeConfig.world.habitat) setShowSelection(true);
     setWorkspace('worlds');
   }
   const saveRun = useCallback((result: ExperimentResult) => {
-    setRuns(old => { const next = [...old, result].slice(-8); try { storeRuns(next); } catch (e) { setLocalError((e as Error).message); } return next; });
-    setNotice(`Run saved В· ${result.summary.population} agents at tick ${result.ticks.toLocaleString()}`);
+    const next = [...runsRef.current, result].slice(-8);
+    runsRef.current = next;
+    setRuns(next);
+    setNotice(null);
+    try {
+      storeRuns(next);
+      setUnsavedRuns(new Set());
+      setNotice(`Run saved · ${result.summary.population} agents at tick ${result.ticks.toLocaleString()}`);
+      return true;
+    } catch (e) {
+      setUnsavedRuns(old => new Set(next.filter(run => old.has(run) || run === result)));
+      setLocalError(`Run unsaved. ${(e as Error).message}`);
+      return false;
+    }
   }, []);
   useEffect(() => onBatchComplete(result => {
-    saveRun(result);
-    if (replayExpected.current) { if (result.stateHash !== replayExpected.current) setLocalError(`Reproduction mismatch: expected ${replayExpected.current}, received ${result.stateHash}.`); else setNotice(`Reproduction verified В· state ${result.stateHash}`); replayExpected.current = null; }
+    const saved = saveRun(result);
+    if (replayExpected.current) { if (result.stateHash !== replayExpected.current) setLocalError(`Reproduction mismatch: expected ${replayExpected.current}, received ${result.stateHash}.`); else if (saved) setNotice(`Replay fingerprint matched · state ${result.stateHash}`); replayExpected.current = null; }
   }), [saveRun]);
   useEffect(() => { if (!notice) return; const timeout = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(timeout); }, [notice]);
   useEffect(() => {
@@ -78,6 +93,7 @@ export default function App() {
   const restart = useCallback((config: ExperimentConfig, play = false) => {
     try {
       const clean = browserConfig(config);
+      ++importRequest.current;
       const state = getStore();
       if (state.connection === 'failed' || state.connection === 'stopped') startWorker(clean, !play);
       else if (!send({ type: play ? 'init' : 'reset', config: clean })) return false;
@@ -122,6 +138,7 @@ export default function App() {
   const runBatch = (ticks: number, result?: ExperimentResult) => {
     try {
       const config = browserConfig(result?.config ?? draft);
+      ++importRequest.current;
       setActiveConfig(cloneConfig(config)); setDraft(cloneConfig(config)); setSelectedId(null); setSelectedLineageId(null); setFollow(false); setShowExperiments(false);
       replayExpected.current = result?.stateHash ?? null;
       send({ type: 'batch', config, ticks, commands: result?.commands });
@@ -142,9 +159,23 @@ export default function App() {
     {workspace === 'lab' && <>
     <div className="workspace-heading"><div><div className="breadcrumb">WORKSPACE <ChevronRight size={11}/> ECOSYSTEM LAB</div><h1>Life, from simple rules.<span>Observe. Experiment. Discover.</span></h1></div><div className="workspace-actions"><button className="secondary" onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={15}/> Import</button><button className="secondary" title="Download current run with configuration, metrics, and command log" onClick={() => exportData('json')} disabled={!snapshot}><ArrowDownToLine size={15}/> Export</button><button className="primary" onClick={() => exportData('save')} disabled={!snapshot}><Save size={15}/> Save run</button></div></div>
     <input ref={fileRef} hidden type="file" accept=".json,application/json" aria-label="Import experiment JSON" onChange={async event => {
-      const file = event.target.files?.[0]; if (!file) return;
-      try { if (file.size > 20_000_000) throw new Error('File exceeds the 20 MB limit.'); const parsed = parseExperiment((await file.text()).replace(/^\uFEFF/, '')); setDraft(browserConfig(parsed.config)); setImported(parsed.result ?? null); setNotice(parsed.result ? 'Result imported. Apply configuration, or reproduce its command sequence in Experiments.' : 'Configuration imported as a draft. Apply & restart to use it.'); }
-      catch (e) { setLocalError((e as Error).message); } finally { event.target.value = ''; }
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = '';
+      const request = ++importRequest.current;
+      const session = getStore().epoch;
+      const owned = () => request === importRequest.current && getStore().epoch === session;
+      if (!file) return;
+      setNotice(null);
+      setLocalError(null);
+      try {
+        if (file.size > 20_000_000) throw new Error('File exceeds the 20 MB limit.');
+        const text = await file.text();
+        if (!owned()) return;
+        const parsed = parseExperiment(text.replace(/^\uFEFF/, ''));
+        setDraft(browserConfig(parsed.config));
+        setImported(parsed.result ?? null);
+        setNotice(parsed.result ? 'Result imported. Apply configuration, or reproduce its command sequence in Experiments.' : 'Configuration imported as a draft. Apply & restart to use it.');
+      } catch (e) { if (owned()) setLocalError((e as Error).message); }
     }}/>
     </>}
     {displayedError && <div className="error-banner" role="alert"><strong>Experiment needs attention</strong><span>{displayedError}</span><button aria-label="Dismiss error" onClick={() => { setLocalError(null); clearError(); }}><X size={16}/></button></div>}
@@ -160,13 +191,13 @@ export default function App() {
           <button className="lw-secondary" onClick={() => setShowSelection(true)}>Choose another world</button></main>
     ) : <><main className="workstation">
       <ControlPanel draft={draft} setDraft={setDraft} current={snapshot?.config ?? activeConfig} epoch={epoch} dirty={JSON.stringify(draft) !== JSON.stringify(activeConfig)} onApply={() => restart(draft)} onLive={values => { send({ type: 'environment', values }); setNotice('Environment change sent to the simulation.'); }} busy={busy}/>
-      <div className="center-column"><section className="world-panel"><div className="world-heading"><div className="world-title"><span className="world-icon"><Leaf size={18}/></span><div><h2>{activeConfig.name}</h2><p>Seed {activeConfig.seed} <i/> {activeConfig.world.width} Г— {activeConfig.world.height} units</p></div></div><span className={`status-badge ${status.paused && !busy ? 'paused' : ''}`}><span className="tiny-dot"/>{busy ? 'FIXED-LENGTH RUN' : status.paused ? 'PAUSED' : 'RUNNING'}</span></div>
+      <div className="center-column"><section className="world-panel"><div className="world-heading"><div className="world-title"><span className="world-icon"><Leaf size={18}/></span><div><h2>{activeConfig.name}</h2><p>Seed {activeConfig.seed} <i/> {activeConfig.world.width} × {activeConfig.world.height} units</p></div></div><span className={`status-badge ${status.paused && !busy ? 'paused' : ''}`}><span className="tiny-dot"/>{busy ? 'FIXED-LENGTH RUN' : status.paused ? 'PAUSED' : 'RUNNING'}</span></div>
         <SimulationViewport selectedId={selectedId} onSelect={setSelectedId} follow={follow} onFollow={setFollow} highlightedLineageId={selectedLineageId}/>
         {metrics && metrics.population === 0 && <div className="extinction-note">No living agents. Inspect the metrics or adjust conditions and restart.</div>}
-        <div className="playback-bar"><div className="transport"><button className="play-button" aria-label={busy ? 'Stop fixed-length run' : status.paused ? 'Resume simulation' : 'Pause simulation'} title="Space В· pause/resume" onClick={() => send({ type: 'pause', paused: busy ? true : !status.paused })}>{busy || !status.paused ? <Pause size={16} fill="currentColor"/> : <Play size={16} fill="currentColor"/>}</button><button className="icon-button" aria-label="Single step" title=". В· one fixed tick" onClick={() => send({ type: 'step' })}><SkipForward size={17}/></button><button className="icon-button" aria-label="Restart experiment" title="R В· restart with the same seed" onClick={() => restart(activeConfig)}><RotateCcw size={16}/></button><button className="icon-button" aria-label="Restart with new seed" title="N В· restart with a new seed" onClick={newSeed}><Dices size={16}/></button></div><span className="playback-divider"/><div className="speed-controls" aria-label="Simulation speed">{[0.25, 0.5, 1, 2, 5, 10].map(speed => <button key={speed} className={status.speed === speed ? 'active' : ''} aria-pressed={status.speed === speed} onClick={() => send({ type: 'speed', speed })}>{speed}Г—</button>)}</div><div className="simulation-time"><strong data-testid="sim-time">{formatTime(snapshot?.time ?? 0)}</strong><span>TICK <b data-testid="tick">{(snapshot?.tick ?? 0).toLocaleString()}</b></span></div></div>
+        <div className="playback-bar"><div className="transport"><button className="play-button" aria-label={busy ? 'Stop fixed-length run' : status.paused ? 'Resume simulation' : 'Pause simulation'} title="Space · pause/resume" onClick={() => send({ type: 'pause', paused: busy ? true : !status.paused })}>{busy || !status.paused ? <Pause size={16} fill="currentColor"/> : <Play size={16} fill="currentColor"/>}</button><button className="icon-button" aria-label="Single step" title=". · one fixed tick" onClick={() => send({ type: 'step' })}><SkipForward size={17}/></button><button className="icon-button" aria-label="Restart experiment" title="R · restart with the same seed" onClick={() => restart(activeConfig)}><RotateCcw size={16}/></button><button className="icon-button" aria-label="Restart with new seed" title="N · restart with a new seed" onClick={newSeed}><Dices size={16}/></button></div><span className="playback-divider"/><div className="speed-controls" aria-label="Simulation speed">{[0.25, 0.5, 1, 2, 5, 10].map(speed => <button key={speed} className={status.speed === speed ? 'active' : ''} aria-pressed={status.speed === speed} onClick={() => send({ type: 'speed', speed })}>{speed}×</button>)}</div><div className="simulation-time"><strong data-testid="sim-time">{formatTime(snapshot?.time ?? 0)}</strong><span>TICK <b data-testid="tick">{(snapshot?.tick ?? 0).toLocaleString()}</b></span></div></div>
         {busy && <div className="batch-progress"><div style={{ width: `${(1 - status.batchRemaining / status.batchTarget) * 100}%` }}/><span>{status.batchRemaining.toLocaleString()} ticks remaining</span></div>}
       </section>
-      {metrics ? <><div className="metric-strip"><div><span><Users size={14}/> Total population</span><strong data-testid="population">{metrics.population.toLocaleString()}<small className={metrics.population >= activeConfig.agents.population ? 'positive' : 'negative'}>{metrics.population - activeConfig.agents.population >= 0 ? '+' : ''}{metrics.population - activeConfig.agents.population}</small></strong><p>agents in the ecosystem</p></div><div><span><Zap size={14}/> Mean energy</span><strong>{metrics.averageEnergy.toFixed(1)}<small>u</small></strong><p>median {metrics.medianEnergy.toFixed(1)} units</p></div><div><span><Leaf size={14}/> Resource reserve</span><strong>{Math.round(metrics.totalFoodEnergy).toLocaleString()}<small>u</small></strong><p>{metrics.availableFood} active food sources</p></div><div><span><Activity size={14}/> Life cycles</span><strong><span className="positive">+{metrics.births}</span><em>/</em><span className="negative">в€’{metrics.deaths}</span></strong><p>births & deaths this run</p></div></div><MetricsDashboard metrics={metrics} history={snapshot!.history}/></> : <div className="loading-state"><Activity size={20}/> Initializing seeded worldвЂ¦</div>}
+      {metrics ? <><div className="metric-strip"><div><span><Users size={14}/> Total population</span><strong data-testid="population">{metrics.population.toLocaleString()}<small className={metrics.population >= activeConfig.agents.population ? 'positive' : 'negative'}>{metrics.population - activeConfig.agents.population >= 0 ? '+' : ''}{metrics.population - activeConfig.agents.population}</small></strong><p>agents in the ecosystem</p></div><div><span><Zap size={14}/> Mean energy</span><strong>{metrics.averageEnergy.toFixed(1)}<small>u</small></strong><p>median {metrics.medianEnergy.toFixed(1)} units</p></div><div><span><Leaf size={14}/> Resource reserve</span><strong>{Math.round(metrics.totalFoodEnergy).toLocaleString()}<small>u</small></strong><p>{metrics.availableFood} active food sources</p></div><div><span><Activity size={14}/> Life cycles</span><strong><span className="positive">+{metrics.births}</span><em>/</em><span className="negative">−{metrics.deaths}</span></strong><p>births & deaths this run</p></div></div><MetricsDashboard metrics={metrics} history={snapshot!.history}/></> : <div className="loading-state"><Activity size={20}/> Initializing seeded world…</div>}
       {snapshot?.genetics && snapshot.geneticsResearch && <LineageObservatory key={epoch} snapshot={snapshot} selectedLineageId={selectedLineageId} selectedAgentId={selectedId} onLineage={id => { setSelectedLineageId(id); setSelectedId(null); setFollow(false); }} onInspect={setSelectedId} onExport={() => exportData('json')} onFreeze={agent => {
         try { const config = freezeAgentStrategy(snapshot.config, agent); download(`traittide-agent-${agent.id}-lineage-${agent.lineageId}.json`, JSON.stringify(config, null, 2)); setNotice(`Agent #${agent.id} strategy exported as a fixed evolved-forager configuration.`); }
         catch (e) { setLocalError((e as Error).message); }
@@ -175,9 +206,9 @@ export default function App() {
       </div>
       {metrics && <AgentInspector agent={snapshot!.agents.find(a => a.id === selectedId)} selectedId={selectedId} metrics={metrics} agents={snapshot!.agents} onSelect={setSelectedId} follow={follow} onFollow={() => setFollow(v => !v)}/>}
     </main>
-    <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed О”t {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
+    <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed Δt {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
     </>}
-    {showExperiments && <ExperimentPanel study={study} runs={runs} config={draft} busy={busy} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); setRuns(next); try { storeRuns(next); } catch (e) { setLocalError((e as Error).message); } }}/ >}
+    {showExperiments && <ExperimentPanel unsaved={unsavedRuns} study={study} runs={runs} config={draft} busy={busy} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); runsRef.current = next; setRuns(next); try { storeRuns(next); setUnsavedRuns(new Set()); } catch (e) { setLocalError((e as Error).message); } }}/ >}
     {showHelp && <div className="modal-backdrop" onClick={() => setShowHelp(false)}><section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e => e.stopPropagation()}><div className="modal-header"><div><span className="eyebrow">WELCOME TO TRAITTIDE</span><h2 id="help-title">A world worth observing.</h2></div><button className="icon-button" aria-label="Close help" onClick={() => setShowHelp(false)}><X size={18}/></button></div><p>Agents see only nearby entities, act through fixed policies, and compete for finite energy. Food regrows; movement costs energy; successful parents split their reserves with offspring.</p><div className="help-grid"><div><Leaf size={20}/><h3>Follow a life</h3><p>Click an agent to inspect its decisions. Use the target button to follow it. Drag the world to pan and scroll to zoom.</p></div><div><FlaskConical size={20}/><h3>Ask a question</h3><p>Choose a scenario or edit parameters. Apply & restart begins a new seeded run. Live changes are recorded without restarting.</p></div><div><Save size={20}/><h3>Keep the evidence</h3><p>Save runs to compare outcomes. JSON includes initial configuration, command history, metrics, and a deterministic state fingerprint.</p></div><div><CirclePause size={20}/><h3>Take your time</h3><p>Pause, step, or accelerate. Speed changes how many fixed ticks run, never the simulation rules.</p></div></div><div className="shortcut-row"><span><kbd>Space</kbd> Pause / resume</span><span><kbd>.</kbd> Step</span><span><kbd>R</kbd> Restart</span><span><kbd>N</kbd> New seed</span><span><kbd>Esc</kbd> Deselect</span></div><p className="parameter-note">Foragers flee hunters; cooperators share surplus energy and local food information; hunters pursue prey; random agents wander. Fixed policies use shared rules. Heritable foragers use individual parameters passed from parent to offspring. Lab also supports fixed parameters trained by offline optimization. Clustering, population change, and extinctions arise from their interactions.</p><button className="primary" onClick={() => setShowHelp(false)}>Start exploring <ArrowUpRight size={15}/></button></section></div>}
   </div>;
 }
