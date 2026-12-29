@@ -1,6 +1,6 @@
 # Four experiments in artificial life
 
-What can a population count hide? In 23 matched worlds a brief refuge changed which founding prey died while leaving the death count unchanged. In a separate experiment a threat-response gene shifted the most in worlds with no hunters.
+What can a population count hide? In 23 matched worlds, the same number of founding prey died by tick 120 with or without a one-tick refuge. The refuge changed which ones died. In a separate experiment a threat-response gene shifted the most in worlds with no hunters.
 
 | Question | Experiment | Comparison |
 | --- | --- | --- |

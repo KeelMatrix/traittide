@@ -45,7 +45,7 @@ To explore freely, pick a biome and **Start this world**. Or choose **Paired stu
 
 | Observation | How to investigate |
 | --- | --- |
-| A refuge lasting one tick changed the victims in 69 of 118 eligible worlds. In 23, the death count stayed the same. | [Compare the hunter’s timelines](docs/experiments/sanctuary.md) |
+| A one-tick refuge changed which founding prey died by tick 120 in 69 of 118 eligible worlds. In 23 of those worlds, the same number of founding prey died. | [Compare the hunter’s timelines](docs/experiments/sanctuary.md) |
 | A berry patch appeared for one tick, fed nobody and changed who survived. Only one of 120 timings did this. | [Trace the shared random stream](docs/experiments/patches.md) |
 | In 12 of 64 follow-up worlds with no hunters or mutation, a threat-response gene showed the largest shift in population mean. | [Reconstruct the averages from family sizes](docs/experiments/inheritance.md) |
 | A small evolutionary search improved its training score and lost to the hand-written policy on every held-out seed. | [Reproduce the three validation runs](docs/EVOLUTION.md) |
