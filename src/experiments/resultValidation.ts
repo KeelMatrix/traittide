@@ -47,5 +47,55 @@ export function validateMetrics(value: unknown, endTick: number, config: Experim
   if (result.tick > endTick || Math.abs(result.time - result.tick * config.simulation.fixedDeltaTime) > 1e-6) throw new Error('Metric timestamp is inconsistent.');
   if (result.population > config.simulation.maxPopulation || Object.values(species).reduce((a, b) => a + b, 0) !== result.population || Object.values(behaviors).reduce((a, b) => a + b, 0) !== result.population) throw new Error('Metric population totals are inconsistent.');
   if (counters.deaths !== counters.starvation + counters.predation + counters.oldAge || result.births !== counters.births || result.deaths !== counters.deaths || result.foodConsumed !== counters.foodConsumed) throw new Error('Metric event totals are inconsistent.');
+  const maxEvents = result.tick * config.simulation.maxPopulation;
+  if (result.births > maxEvents || result.deaths > maxEvents ||
+      result.population !== config.agents.population + (counters.introductions ?? 0) + result.births - result.deaths) {
+    throw new Error('Metric population disagrees with births, deaths and introductions.');
+  }
   return result;
+}
+
+/** Both ecological and hereditary samples retain the same suffix, starting at tick zero until full. */
+export function sampleWindow(config: ExperimentConfig, endTick: number) {
+  const { sampleInterval, historyLimit } = config.simulation;
+  const total = Math.floor(endTick / sampleInterval) + 1;
+  const count = Math.min(total, historyLimit);
+  return { count, tickAt: (index: number) => (total - count + index) * sampleInterval };
+}
+
+function checkCumulative(previous: Counters, current: Counters): void {
+  for (const key of Object.keys(previous) as (keyof Counters)[]) {
+    if (key === 'behaviorSeconds') {
+      if (BEHAVIORS.some(b => previous.behaviorSeconds[b] > current.behaviorSeconds[b])) {
+        throw new Error('Behavior durations cannot decrease.');
+      }
+    } else if ((previous[key] ?? 0) > (current[key] ?? 0)) {
+      throw new Error(`Cumulative ${key} cannot decrease.`);
+    }
+  }
+}
+
+export function validateMetricHistory(input: unknown, config: ExperimentConfig, summary: Metrics, commands: ExternalCommand[]): Metrics[] {
+  const window = sampleWindow(config, summary.tick);
+  if (!Array.isArray(input) || input.length !== window.count) throw new Error('Invalid metric history length.');
+  let nextCommand = 0, introductions = 0;
+  let previous: Counters | undefined;
+  function checkSample(sample: Metrics, terminal = false) {
+    // Commands at a sample tick happen after that sample, but before the final summary.
+    while (nextCommand < commands.length && (terminal || commands[nextCommand].tick < sample.tick)) {
+      const command = commands[nextCommand++];
+      if (command.type === 'habitat' && command.values.tool === 'introduce') introductions += command.values.cells.length;
+    }
+    if ((sample.counters.introductions ?? 0) !== introductions) throw new Error('Recorded introductions disagree with metrics.');
+    if (previous) checkCumulative(previous, sample.counters);
+    previous = sample.counters;
+  }
+  const history = input.map((row, index) => {
+    const sample = validateMetrics(row, summary.tick, config);
+    if (sample.tick !== window.tickAt(index)) throw new Error('Metric samples must follow the configured sampling interval.');
+    checkSample(sample);
+    return sample;
+  });
+  checkSample(summary, true);
+  return history;
 }

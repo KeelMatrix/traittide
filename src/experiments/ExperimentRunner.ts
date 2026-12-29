@@ -6,10 +6,10 @@ import { generateTerrain } from '../engine/Terrain';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import type { ExperimentConfig, ExperimentResult, ExternalCommand } from '../engine/types';
 import { validateConfig } from './config';
-import { requireObject, validateCommands, validateMetrics } from './resultValidation';
+import { requireObject, validateCommands, validateMetricHistory, validateMetrics } from './resultValidation';
 export { validateCommands } from './resultValidation';
 import { validateGeneticsState, validateIntroductionEvidence } from './geneticsPersistence';
-import { MAX_INTRODUCTIONS, validateHabitatEdit } from '../engine/HabitatEdit';
+import { validateHabitatEdit } from '../engine/HabitatEdit';
 
 export function applyExternalCommand(sim: Simulation, command: ExternalCommand): void {
   if (command.tick !== sim.tick) throw new Error('Command tick differs from current world tick.');
@@ -52,17 +52,12 @@ export function parseExperiment(text: string): { config: ExperimentConfig; resul
     if (typeof r.createdAt !== 'string' || r.createdAt.length > 40 || !Number.isFinite(Date.parse(r.createdAt))) throw new Error('Result creation date is invalid.');
     if (typeof r.stateHash !== 'string' || !/^[0-9a-f]{8}$/.test(r.stateHash)) throw new Error('Result fingerprint must be eight hexadecimal characters.');
     const commands = validateCommands(r.commands, r.ticks), summary = validateMetrics(r.summary, r.ticks, config);
-    let introductions = 0;
     for (const command of commands) if (command.type === 'habitat') {
       if (!config.world.habitat) throw new Error('Habitat edits require a generated habitat.');
       validateHabitatEdit(command.values, Math.ceil(config.world.width / 24) * Math.ceil(config.world.height / 24));
-      if (command.values.tool === 'introduce') introductions += command.values.cells.length;
     }
-    if (introductions > MAX_INTRODUCTIONS || (summary.counters.introductions ?? 0) !== introductions) throw new Error('Recorded introductions disagree with the summary.');
     if (summary.tick !== r.ticks) throw new Error('Summary tick does not match run length.');
-    if (!Array.isArray(r.series) || r.series.length > config.simulation.historyLimit) throw new Error('Invalid or oversized metric history.');
-    let lastTick = -1;
-    const series = r.series.map(m => { const parsed = validateMetrics(m, r.ticks, config); if (parsed.tick <= lastTick) throw new Error('Metric samples must have strictly increasing ticks.'); lastTick = parsed.tick; return parsed; });
+    const series = validateMetricHistory(r.series, config, summary, commands);
     const hereditary = config.controllers.forager.id === 'heritable-forager';
     if (!hereditary && r.genetics !== undefined) throw new Error('Genetics data requires the heritable-forager controller.');
     const genetics = hereditary ? validateGeneticsState(r.genetics, config, r.ticks, summary) : undefined;

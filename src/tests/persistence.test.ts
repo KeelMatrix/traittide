@@ -4,6 +4,7 @@ import { presetConfig, validateConfig } from '../experiments/config';
 import { parseExperiment, runExperiment, toCSV, validateCommands } from '../experiments/ExperimentRunner';
 import type { ExperimentConfig, ExperimentResult, ExternalCommand } from '../engine/types';
 import { DEFAULT_GENOME, genomeToParameters } from '../evolution/Genome';
+import { compareExperimentEvidence } from '../experiments/StudyVerification';
 
 function config(): ExperimentConfig {
   const value = presetConfig('cooperation', 123);
@@ -44,7 +45,10 @@ describe('configuration and result persistence', () => {
     const imported = parseExperiment(JSON.stringify(original)).result!;
     expect(imported).toEqual(original);
     expect(imported.controllerVersions).not.toHaveProperty('evolved-forager');
-    expect(runExperiment(imported.config, imported.ticks, imported.commands).stateHash).toBe(original.stateHash);
+    const replay = runExperiment(imported.config, imported.ticks, imported.commands);
+    expect(compareExperimentEvidence(imported, replay)).toEqual([]);
+    replay.controllerVersions.forager = 'changed';
+    expect(compareExperimentEvidence(imported, replay)[0].field).toBe('result.controllerVersions.forager');
   });
 
   it('checks only configured controller versions and preserves detached metadata', () => {
@@ -111,6 +115,26 @@ describe('configuration and result persistence', () => {
     ['missing behavior seconds', result => { Reflect.deleteProperty(result.summary.counters, 'behaviorSeconds'); }],
     ['missing summary metric', result => { Reflect.deleteProperty(result.summary, 'averageEnergy'); }],
     ['missing series', result => { Reflect.deleteProperty(result, 'series'); }],
+    ['missing retained sample', result => { result.series.splice(1, 1); }],
+    ['off-schedule sample', result => {
+      result.series[1].tick = 4;
+      result.series[1].time = 4 * result.config.simulation.fixedDeltaTime;
+    }],
+    ['unaccounted animal', result => {
+      result.summary.population++;
+      result.summary.species.forager++;
+      result.summary.behaviors.searching++;
+    }],
+    ['regressing cumulative measurements', result => {
+      result.series[1].foodConsumed = result.series[1].counters.foodConsumed = result.summary.foodConsumed + 1;
+    }],
+    ['unlogged introduction in sample', result => {
+      const sample = result.series[1];
+      sample.counters.introductions = 1;
+      sample.population++;
+      sample.species.forager++;
+      sample.behaviors.searching++;
+    }],
     ['missing series counters', result => { Reflect.deleteProperty(result.series[0], 'counters'); }],
     ['missing series metric', result => { Reflect.deleteProperty(result.series[0], 'averageEnergy'); }],
     ['unordered samples', result => { result.series.reverse(); }],

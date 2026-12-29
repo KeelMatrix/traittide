@@ -4,6 +4,7 @@ import type { ExperimentConfig, ExternalCommand, Metrics } from '../engine/types
 import { validateGenome, type Genome } from '../evolution/Genome';
 import { founderGenome, geneticsSeed, validateGeneticsParameters } from '../evolution/HereditaryGenetics';
 import { MAX_INTRODUCTIONS } from '../engine/HabitatEdit';
+import { sampleWindow } from './resultValidation';
 
 const METRIC_FIELDS = ['tick', 'time', 'population', 'meanGenes', 'geneVariances', 'diversity', 'livingLineages', 'extinctLineages', 'maxGeneration', 'meanGeneration', 'heritableBirths', 'mutatedOffspring', 'heritableDeaths'];
 function fail(message: string): never { throw new Error(`Invalid genetics state: ${message}`); }
@@ -76,12 +77,12 @@ export function validateGeneticsState(input: unknown, config: ExperimentConfig, 
   if (initial.tick !== 0 || initial.population !== founderCount || initial.livingLineages !== founderCount || initial.extinctLineages !== 0 || initial.heritableBirths !== 0 || initial.heritableDeaths !== 0 || initial.maxGeneration !== 0 || initial.mutatedOffspring !== 0 || initial.meanGeneration !== 0) fail('initial metrics must describe founders at tick zero.');
   if (final.tick !== endTick || final.population !== summary.species.forager || final.heritableBirths > summary.births || final.heritableDeaths > summary.deaths) fail('final metrics disagree with the ecological summary.');
   const historyInput = array(value.history, 'history', config.simulation.historyLimit);
-  const expectedSamples = Math.min(Math.floor(endTick / config.simulation.sampleInterval) + 1, config.simulation.historyLimit);
-  if (historyInput.length !== expectedSamples) fail('history sample count is inconsistent.');
+  const window = sampleWindow(config, endTick);
+  if (historyInput.length !== window.count) fail('history sample count is inconsistent.');
   let previous = initial;
   let sampledIntroductions = 0;
   const history = historyInput.map((entry, index) => {
-    const expectedTick = (Math.floor(endTick / config.simulation.sampleInterval) - expectedSamples + 1 + index) * config.simulation.sampleInterval;
+    const expectedTick = window.tickAt(index);
     // Sampling ends a tick. An external edit stamped with that tick occurs afterwards.
     while (sampledIntroductions < introducedTicks.length && introducedTicks[sampledIntroductions] < expectedTick) sampledIntroductions++;
     const item = metrics(entry, config, endTick, founderCount + sampledIntroductions);

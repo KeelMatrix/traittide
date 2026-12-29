@@ -4,7 +4,7 @@ import { validateEnvironmentState, type EnvironmentState } from './Environment';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import type { GeneticsState } from '../analytics/Genetics';
 import { collectMetrics } from '../analytics/Metrics';
-import { validateCommands, validateMetrics } from '../experiments/resultValidation';
+import { validateCommands, validateMetricHistory, validateMetrics } from '../experiments/resultValidation';
 import { cloneConfig, validateConfig } from '../experiments/config';
 import { validateGeneticsState, validateIntroductionEvidence } from '../experiments/geneticsPersistence';
 import { validateGenome } from '../evolution/Genome';
@@ -254,22 +254,14 @@ export function validateCheckpoint(input: unknown, controllers: readonly AgentCo
   shape(c.behaviorSeconds, behavior.join(' '));
   for (const [key, value] of Object.entries(c)) if (key !== 'behaviorSeconds') number(value,0,Number.MAX_SAFE_INTEGER,key);
   for (const n of Object.values(c.behaviorSeconds)) number(n,0,Number.MAX_SAFE_INTEGER,'behavior duration');
-  check(c.births <= cp.tick * config.simulation.maxPopulation && c.deaths <= cp.tick * config.simulation.maxPopulation, 'impossible event counts');
   check((c.introductions ?? 0) === introduced && cp.nextAgentId === 1 + config.agents.population + c.births + introduced && cp.agents.length === cp.nextAgentId - 1 - c.deaths, 'creature population accounting');
   const liveMetrics = collectMetrics(cp.tick, config.simulation.fixedDeltaTime, cp.agents, cp.food, c, initialConfig.agents.population);
   const current = validateMetrics(liveMetrics, cp.tick, config);
-  array(cp.history, config.simulation.historyLimit, 'metric history');
-  const lastSample = Math.floor(cp.tick / config.simulation.sampleInterval);
-  check(cp.history.length === Math.min(lastSample + 1,config.simulation.historyLimit), 'metric history length');
-  const history = cp.history.map((row,index) => {
-    const sample = validateMetrics(row, cp.tick, config);
-    check(row.tick === (lastSample - cp.history.length + 1 + index) * config.simulation.sampleInterval, 'sample timing');
-    check(sample.births <= c.births && sample.deaths <= c.deaths && sample.foodConsumed <= c.foodConsumed
-      && sample.population === config.agents.population + (sample.counters.introductions ?? 0) + sample.births - sample.deaths, 'sample population accounting');
-    if (row.tick === cp.tick && !commands.some(command => command.type === 'habitat' && command.tick === cp.tick))
-      check(JSON.stringify(sample) === JSON.stringify(current), 'sampled current measurements');
-    return sample;
-  });
+  const history = validateMetricHistory(cp.history, config, current, commands);
+  const last = history.at(-1)!;
+  if (last.tick === cp.tick && !commands.some(command => command.type === 'habitat' && command.tick === cp.tick)) {
+    check(JSON.stringify(last) === JSON.stringify(current), 'sampled current measurements');
+  }
   array(cp.events, 96, 'recent events');
   let lastEvent = 0;
   for (const event of cp.events) {

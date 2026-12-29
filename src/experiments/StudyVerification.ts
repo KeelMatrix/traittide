@@ -50,11 +50,15 @@ function evidenceComparison() {
   }
   return { differences, compare };
 }
+function replayEvidence(result: ExperimentResult) {
+  // A standalone replay depends only on the controllers selected by this configuration.
+  const { createdAt: _time, controllerVersions, ...evidence } = result;
+  const configured = Object.values(result.config.controllers).map(({ id }) => [id, controllerVersions[id]]);
+  return { ...evidence, controllerVersions: Object.fromEntries(configured) };
+}
 export function compareExperimentEvidence(saved: ExperimentResult, recomputed: ExperimentResult): EvidenceDifference[] {
   const { compare, differences } = evidenceComparison();
-  const { createdAt: _savedTime, ...a } = saved;
-  const { createdAt: _newTime, ...b } = recomputed;
-  compare(a, b, 'result');
+  compare(replayEvidence(saved), replayEvidence(recomputed), 'result');
   return differences;
 }
 
