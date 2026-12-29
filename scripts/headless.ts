@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { constants, mkdir, open, stat, writeFile } from 'node:fs/promises';
 import { readBoundedFile } from './boundedFile';
 import { dirname, resolve } from 'node:path';
 import { runExperiment } from '../src/experiments/ExperimentRunner';
@@ -28,7 +28,7 @@ Usage: npm run headless -- [options]
   --input FILE       Import a configuration or exported experiment result
   --checkpoint FILE  Continue a personal world or engine checkpoint in the same format
                      Requires --ticks (additional ticks, 0–100000)
-  --output FILE      Save JSON; otherwise write JSON to stdout
+  --output FILE      Save JSON to a separate file. Omit to write to stdout.
   --help             Show this help
 
 An imported result replays its original configuration, ticks, and live
@@ -70,6 +70,26 @@ function integer(value: string, name: string, maximum: number): number {
   const result = Number(value);
   if (!Number.isSafeInteger(result) || result > maximum) throw new Error(`--${name} must be an integer from 0 to ${maximum}.`);
   return result;
+}
+
+async function saveExperiment(output: string, json: string, input?: string): Promise<void> {
+  await mkdir(dirname(resolve(output)), { recursive: true });
+  if (!input) return writeFile(output, json, 'utf8');
+
+  // Case variants, symlinks and hard links can name the same file. Open without
+  // truncation and keep the checked handle for both truncation and writing.
+  const source = await stat(input, { bigint: true });
+  const file = await open(output, constants.O_WRONLY | constants.O_CREAT);
+  try {
+    const target = await file.stat({ bigint: true });
+    if (source.dev === target.dev && source.ino === target.ino) {
+      throw new Error('Input and output paths must differ.');
+    }
+    await file.truncate(0);
+    await file.writeFile(json, 'utf8');
+  } finally {
+    await file.close();
+  }
 }
 
 async function main(): Promise<void> {
@@ -148,8 +168,7 @@ async function main(): Promise<void> {
   if (warning) process.stderr.write(`Warning: ${warning}\n`);
   const output = args.get('output');
   if (output) {
-    await mkdir(dirname(resolve(output)), { recursive: true });
-    await writeFile(output, json, 'utf8');
+    await saveExperiment(output, json, args.get('input'));
     process.stderr.write(`Saved ${results.length} experiment${results.length === 1 ? '' : 's'} to ${output}.\n`);
   } else process.stdout.write(json);
 }
