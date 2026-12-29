@@ -1,34 +1,9 @@
-import type { AgentAction, AgentController, AgentObservation, Vec2 } from '../engine/types';
+import type { AgentAction, AgentController, AgentObservation } from '../engine/types';
 import { cos, hypot, sin } from '../engine/math';
 import { DEFAULT_GENOME, genomeToParameters, type EvolvedParameters } from '../evolution/Genome';
-import { groundSteering } from './groundSteering';
+import { avoidObstacles, avoidWalls, direction } from './steering';
 
 const DEFAULT_PARAMETERS = genomeToParameters(DEFAULT_GENOME);
-
-function direction(from: Vec2, to: Vec2): Vec2 {
-  const x = to.x - from.x, y = to.y - from.y, length = hypot(x, y) || 1;
-  return { x: x / length, y: y / length };
-}
-
-function navigate(observation: AgentObservation, action: AgentAction): AgentAction {
-  if (action.throttle === 0) return action;
-  const self = observation.self;
-  let { x, y } = action.steering;
-  const margin = 35;
-  if (self.x < margin) x += 1.5;
-  if (self.x > observation.world.width - margin) x -= 1.5;
-  if (self.y < margin) y += 1.5;
-  if (self.y > observation.world.height - margin) y -= 1.5;
-  for (const obstacle of observation.obstacles) {
-    const distance = hypot(self.x - obstacle.x, self.y - obstacle.y);
-    if (distance < obstacle.radius + 30) {
-      const away = direction(obstacle, self), strength = (obstacle.radius + 30 - distance) / 16;
-      x += away.x * strength - away.y * 0.6;
-      y += away.y * strength + away.x * 0.6;
-    }
-  }
-  return { ...action, steering: groundSteering(observation, { x, y }) };
-}
 
 /** Shared policy depends only on its supplied observation, randomness, and parameters. */
 export function decideForager(observation: AgentObservation, random: () => number, parameters: EvolvedParameters): AgentAction {
@@ -64,9 +39,10 @@ export function decideForager(observation: AgentObservation, random: () => numbe
       steering.x += away.x * strength;
       steering.y += away.y * strength;
     }
-    return navigate(observation, {
-      steering,
-      throttle: threat ? Math.min(1, parameters.movementThrottle + 0.2) : foodDistance <= 8 ? 0 : parameters.movementThrottle,
+    const throttle = threat ? Math.min(1, parameters.movementThrottle + 0.2) : foodDistance <= 8 ? 0 : parameters.movementThrottle;
+    return avoidObstacles(observation, {
+      steering: throttle === 0 ? steering : avoidWalls(observation, steering),
+      throttle,
       behavior: threat ? 'fleeing' : food ? 'foraging' : 'searching',
       targetId: threat?.id ?? target?.id ?? null,
       eat: food?.id, remember: memory, heading, reproduce,

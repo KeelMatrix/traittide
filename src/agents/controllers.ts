@@ -1,35 +1,13 @@
-import type { AgentAction, AgentController, AgentObservation, ControllerContext, Vec2 } from '../engine/types';
+import type { AgentAction, AgentController, AgentObservation, ControllerContext } from '../engine/types';
 import { hypot, sin, cos } from '../engine/math';
 import { evolvedForager } from './EvolvedForager';
 import { heritableForager } from './HeritableForager';
-import { groundSteering } from './groundSteering';
+import { avoidObstacles, avoidWalls, direction } from './steering';
 
-const direction = (from: Vec2, to: Vec2): Vec2 => {
-  const dx = to.x - from.x, dy = to.y - from.y, length = hypot(dx, dy) || 1;
-  return { x: dx / length, y: dy / length };
-};
 function wander(o: AgentObservation, c: ControllerContext): AgentAction {
   const heading = o.self.memory.heading + (c.random() - 0.5) * 0.85;
-  let x = cos(heading), y = sin(heading);
-  const margin = 35;
-  if (o.self.x < margin) x += 1.5;
-  if (o.self.x > o.world.width - margin) x -= 1.5;
-  if (o.self.y < margin) y += 1.5;
-  if (o.self.y > o.world.height - margin) y -= 1.5;
-  return { steering: { x, y }, throttle: 0.65, behavior: 'searching', heading };
-}
-function avoidObstacles(o: AgentObservation, action: AgentAction): AgentAction {
-  if (action.throttle <= 0) return action;
-  let { x, y } = action.steering;
-  for (const obstacle of o.obstacles) {
-    const d = hypot(o.self.x - obstacle.x, o.self.y - obstacle.y);
-    if (d < obstacle.radius + 30) {
-      const away = direction(obstacle, o.self), strength = (obstacle.radius + 30 - d) / 16;
-      // Tangential component prevents policies becoming stuck against a circular wall.
-      x += away.x * strength - away.y * 0.6; y += away.y * strength + away.x * 0.6;
-    }
-  }
-  return { ...action, steering: groundSteering(o, { x, y }) };
+  const steering = avoidWalls(o, { x: cos(heading), y: sin(heading) });
+  return { steering, throttle: 0.65, behavior: 'searching', heading };
 }
 function forage(o: AgentObservation, c: ControllerContext, cooperative: boolean): AgentAction {
   const self = o.self;

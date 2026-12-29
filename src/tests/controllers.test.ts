@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_CONTROLLERS, CooperativeController, ForagerController, HunterController, RandomController } from '../agents/controllers';
+import { evolvedForager } from '../agents/EvolvedForager';
 import { Simulation } from '../engine/Simulation';
 import { cloneConfig, DEFAULT_CONFIG } from '../experiments/config';
-import type { AgentObservation, AgentView, ControllerContext, Species } from '../engine/types';
+import type { AgentController, AgentObservation, AgentView, ControllerContext, Species } from '../engine/types';
 import { DEFAULT_GENOME } from '../evolution/Genome';
 
 const context = (parameters: Record<string, number> = {}): ControllerContext => ({ random: () => 0.5, parameters });
@@ -25,6 +26,22 @@ function neighbor(id: number, species: Species, x = 110, y = 100, energy = 30): 
 }
 
 describe('controller contracts', () => {
+  it('keeps wall avoidance specific to each policy and leaves stationary steering intact', () => {
+    const at = (x: number, distance?: number): AgentObservation => {
+      const base = observation();
+      return {
+        ...base, self: { ...base.self, x },
+        food: distance === undefined ? [] : [{ id: 0, x: x + distance, y: base.self.y, amount: 5, capacity: 10 }],
+      };
+    };
+    const wallEffect = (controller: AgentController, distance?: number) =>
+      controller.decide(at(10, distance), context()).steering.x - controller.decide(at(100, distance), context()).steering.x;
+    expect(wallEffect(ForagerController)).toBeCloseTo(1.5);
+    expect(wallEffect(ForagerController, 30)).toBe(0);
+    expect(wallEffect(evolvedForager, 30)).toBeCloseTo(1.5);
+    expect(wallEffect(evolvedForager, 6)).toBe(0);
+  });
+
   it.each(BUILTIN_CONTROLLERS.map(controller => [controller.id, controller] as const))('%s returns finite bounded actions for empty, overlapping, and crowded observations', (_id, controller) => {
     const species: Species = controller.id === 'hunter' ? 'hunter' : controller.id === 'cooperative' ? 'cooperator' : controller.id === 'random' ? 'random' : 'forager';
     const cases = [

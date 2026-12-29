@@ -3,7 +3,7 @@ import { BIOMES, generateTerrain, terrainAt, waterContact, type Biome, type Gene
 import { World } from '../engine/World';
 import { Simulation } from '../engine/Simulation';
 import { cloneConfig, DEFAULT_CONFIG, validateConfig } from '../experiments/config';
-import { groundSteering } from '../agents/groundSteering';
+import { groundSteering } from '../agents/steering';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 
 function recipe(biome: Biome, seed = 0) {
