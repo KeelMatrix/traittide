@@ -18,6 +18,7 @@
     "headless": "tsx scripts/headless.ts",
     "challenge": "tsx scripts/challenge.ts",
     "case:pip": "tsx scripts/pip-case.ts",
+    "discover": "tsx scripts/discover.ts",
     "evolve": "tsx scripts/evolve.ts",
     "natural-selection": "tsx scripts/natural-selection.ts",
     "benchmark": "tsx scripts/benchmark.ts",

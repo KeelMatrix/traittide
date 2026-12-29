@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 468" width="960" height="468" role="img" aria-labelledby="title desc">
+<title id="title">A tiny increase in food leaves only #1 and #2 alive</title><desc id="desc">Survival counts at 36 seconds   /   32 matched seeds, one patch, decisions every five ticks.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="960" height="468" rx="0" fill="#fafaf6"/>
+<rect x="0" y="0" width="8" height="468" rx="0" fill="#00776b"/>
+<text x="38" y="46" font-size="29" font-weight="700" text-anchor="start" fill="#152e3c">A tiny increase in food leaves only #1 and #2 alive</text>
+<text x="38" y="76" font-size="18" font-weight="400" text-anchor="start" fill="#48616d">Survival counts at 36 seconds   /   32 matched seeds, one patch, decisions every five ticks.</text>
+<text x="69" y="376" font-size="16" font-weight="400" text-anchor="end" fill="#48616d">0</text>
+<rect x="82" y="370" width="835" height="1" rx="0" fill="#d2dfe0"/>
+<text x="69" y="320" font-size="16" font-weight="400" text-anchor="end" fill="#48616d">8</text>
+<rect x="82" y="314" width="835" height="1" rx="0" fill="#d2dfe0"/>
+<text x="69" y="264" font-size="16" font-weight="400" text-anchor="end" fill="#48616d">16</text>
+<rect x="82" y="258" width="835" height="1" rx="0" fill="#d2dfe0"/>
+<text x="69" y="208" font-size="16" font-weight="400" text-anchor="end" fill="#48616d">24</text>
+<rect x="82" y="202" width="835" height="1" rx="0" fill="#d2dfe0"/>
+<text x="69" y="152" font-size="16" font-weight="400" text-anchor="end" fill="#48616d">32</text>
+<rect x="82" y="146" width="835" height="1" rx="0" fill="#d2dfe0"/>
+<rect x="83" y="102" width="18" height="18" rx="3" fill="#00776b"/>
+<text x="111" y="117" font-size="17" font-weight="700" text-anchor="start" fill="#00776b">9.999 food units / second</text>
+<rect x="100" y="328" width="32" height="42" rx="0" fill="#00776b"/>
+<text x="116" y="320" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">6</text>
+<text x="135" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#1</text>
+<rect x="204" y="314" width="32" height="56" rx="0" fill="#00776b"/>
+<text x="220" y="306" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">8</text>
+<text x="239" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#2</text>
+<rect x="308" y="356" width="32" height="14" rx="0" fill="#00776b"/>
+<text x="324" y="348" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">2</text>
+<text x="343" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#3</text>
+<rect x="412" y="300" width="32" height="70" rx="0" fill="#00776b"/>
+<text x="428" y="292" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">10</text>
+<text x="447" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#4</text>
+<rect x="516" y="174" width="32" height="196" rx="0" fill="#00776b"/>
+<text x="532" y="166" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">28</text>
+<text x="551" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#5</text>
+<rect x="620" y="223" width="32" height="147" rx="0" fill="#00776b"/>
+<text x="636" y="215" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">21</text>
+<text x="655" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#6</text>
+<rect x="724" y="300" width="32" height="70" rx="0" fill="#00776b"/>
+<text x="740" y="292" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">10</text>
+<text x="759" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#7</text>
+<rect x="828" y="349" width="32" height="21" rx="0" fill="#00776b"/>
+<text x="844" y="341" font-size="16" font-weight="700" text-anchor="middle" fill="#00776b">3</text>
+<text x="863" y="395" font-size="17" font-weight="700" text-anchor="middle" fill="#152e3c">#8</text>
+<rect x="353" y="102" width="18" height="18" rx="3" fill="#b44124"/>
+<text x="381" y="117" font-size="17" font-weight="700" text-anchor="start" fill="#b44124">10 food units / second</text>
+<rect x="138" y="146" width="32" height="224" rx="0" fill="#b44124"/>
+<text x="154" y="138" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">32</text>
+<rect x="242" y="146" width="32" height="224" rx="0" fill="#b44124"/>
+<text x="258" y="138" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">32</text>
+<rect x="346" y="370" width="32" height="0" rx="0" fill="#b44124"/>
+<text x="362" y="362" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">0</text>
+<rect x="450" y="370" width="32" height="0" rx="0" fill="#b44124"/>
+<text x="466" y="362" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">0</text>
+<rect x="554" y="370" width="32" height="0" rx="0" fill="#b44124"/>
+<text x="570" y="362" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">0</text>
+<rect x="658" y="370" width="32" height="0" rx="0" fill="#b44124"/>
+<text x="674" y="362" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">0</text>
+<rect x="762" y="370" width="32" height="0" rx="0" fill="#b44124"/>
+<text x="778" y="362" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">0</text>
+<rect x="866" y="370" width="32" height="0" rx="0" fill="#b44124"/>
+<text x="882" y="362" font-size="16" font-weight="700" text-anchor="middle" fill="#b44124">0</text>
+<rect x="93" y="412" width="396" height="2" rx="0" fill="#d2dfe0"/>
+<rect x="510" y="412" width="396" height="2" rx="0" fill="#d2dfe0"/>
+<text x="291" y="441" font-size="18" font-weight="400" text-anchor="middle" fill="#48616d">Forager policy</text>
+<text x="708" y="441" font-size="18" font-weight="400" text-anchor="middle" fill="#48616d">Cooperative policy, donations off</text>
+</g></svg>
