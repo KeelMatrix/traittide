@@ -173,22 +173,29 @@ export default function App() {
     };
     document.addEventListener('keydown', trap); return () => { observer.disconnect(); document.removeEventListener('keydown', trap); previous?.focus(); };
   }, [showExperiments, showHelp]);
+  // Releasing a personal world also drops its recovery checkpoint. Only do
+  // that once the worker has accepted the replacement command for delivery.
+  const acceptReplacement = useCallback((config: ExperimentConfig, replay: ExperimentResult | null) => {
+    fresh(config.world.habitat ? BIOME_NAMES[config.world.habitat.biome] : undefined);
+    ++importRequest.current;
+    setActiveConfig(cloneConfig(config));
+    setDraft(cloneConfig(config));
+    setLocalError(null);
+    replayExpected.current = replay;
+  }, [fresh]);
   const restart = useCallback((config: ExperimentConfig, play = false) => {
     try {
       const clean = browserConfig(config);
       if (!confirmReplacement()) return false;
-      fresh(clean.world.habitat ? BIOME_NAMES[clean.world.habitat.biome] : undefined);
-      ++importRequest.current;
       const state = getStore();
-      if (state.connection === 'failed' || state.connection === 'stopped') startWorker(clean, !play);
-      else if (!send({ type: play ? 'init' : 'reset', config: clean })) return false;
-      setActiveConfig(cloneConfig(clean));
-      setDraft(cloneConfig(clean));
-      setLocalError(null);
-      replayExpected.current = null;
+      if (state.connection === 'failed' || state.connection === 'stopped') {
+        startWorker(clean, !play);
+        if (getStore().connection !== 'starting') return false;
+      } else if (!send({ type: play ? 'init' : 'reset', config: clean })) return false;
+      acceptReplacement(clean, null);
       return true;
     } catch (e) { setLocalError((e as Error).message); return false; }
-  }, [confirmReplacement, fresh]);
+  }, [confirmReplacement, acceptReplacement]);
   function startWorld(config: ExperimentConfig) {
     const previous = getStore().epoch;
     if (restart(config, true)) {
@@ -232,11 +239,9 @@ export default function App() {
     try {
       const config = browserConfig(result?.config ?? draft);
       if (!confirmReplacement()) return;
-      fresh(config.world.habitat ? BIOME_NAMES[config.world.habitat.biome] : undefined);
-      ++importRequest.current;
-      setActiveConfig(cloneConfig(config)); setDraft(cloneConfig(config)); setShowExperiments(false);
-      replayExpected.current = result ?? null;
-      send({ type: 'batch', config, ticks, commands: result?.commands });
+      setShowExperiments(false);
+      if (!send({ type: 'batch', config, ticks, commands: result?.commands })) return;
+      acceptReplacement(config, result ?? null);
     } catch (e) { setLocalError((e as Error).message); }
   };
   const displayedError = connection === 'failed' ? (error ?? localError) : (localError ?? error);
@@ -290,7 +295,7 @@ export default function App() {
         <main className="lw-page"><p role="status">{connection === 'failed' ? 'The world stopped.' : 'Starting the selected habitat…'}</p>
           <button className="lw-secondary" onClick={() => setShowSelection(true)}>Choose another world</button></main>
     ) : <><main className="workstation">
-      <ControlPanel draft={draft} setDraft={setDraft} current={snapshot?.config ?? activeConfig} epoch={epoch} dirty={JSON.stringify(draft) !== JSON.stringify(activeConfig)} onApply={() => restart(draft)} onLive={values => { send({ type: 'environment', values }); setNotice('Environment change sent to the simulation.'); }} busy={busy}/>
+      <ControlPanel draft={draft} setDraft={setDraft} current={snapshot?.config ?? activeConfig} epoch={epoch} dirty={JSON.stringify(draft) !== JSON.stringify(activeConfig)} onApply={() => restart(draft)} onLive={values => { if (send({ type: 'environment', values })) setNotice('Environment change sent to the simulation.'); }} busy={busy || connection === 'starting'}/>
       <div className="center-column"><section className="world-panel"><div className="world-heading"><div className="world-title"><span className="world-icon"><Leaf size={18}/></span><div><h2>{activeConfig.name}</h2><p>Seed {activeConfig.seed} <i/> {activeConfig.world.width} × {activeConfig.world.height} units</p></div></div><span className={`status-badge ${status.paused && !busy ? 'paused' : ''}`}><span className="tiny-dot"/>{busy ? 'FIXED-LENGTH RUN' : status.paused ? 'PAUSED' : 'RUNNING'}</span></div>
         <SimulationViewport selectedId={selectedId} onSelect={setSelectedId} follow={follow} onFollow={setFollow} highlightedLineageId={selectedLineageId}/>
         {metrics && metrics.population === 0 && <div className="extinction-note">No living agents. Inspect the metrics or adjust conditions and restart.</div>}
@@ -308,7 +313,7 @@ export default function App() {
     </main>
     <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed Δt {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
     </>}
-    {showExperiments && <ExperimentPanel unsaved={unsavedRuns} study={study} runs={runs} config={draft} busy={busy} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); runsRef.current = next; setRuns(next); try { storeRuns(next); setUnsavedRuns(new Set()); } catch (e) { setLocalError((e as Error).message); } }}/ >}
+    {showExperiments && <ExperimentPanel unsaved={unsavedRuns} study={study} runs={runs} config={draft} busy={busy || connection !== 'ready'} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); runsRef.current = next; setRuns(next); try { storeRuns(next); setUnsavedRuns(new Set()); } catch (e) { setLocalError((e as Error).message); } }}/ >}
     </Suspense>
     {showHelp && <div className="modal-backdrop" onClick={() => setShowHelp(false)}>
       <section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e => e.stopPropagation()}>

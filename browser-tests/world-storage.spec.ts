@@ -22,6 +22,33 @@ async function downloadActive(page: Page) {
   return parsePersonalWorld(await readFile((await file.path())!, 'utf8')).checkpoint;
 }
 
+test('failed Lab dispatch keeps the last captured personal world exportable', async ({ page }) => {
+  await startPaused(page, 'Captured meadow');
+  const tick = Number(await page.getByTestId('tick').innerText());
+  await button(page, 'Save world').click();
+  await expect(page.getByText('Saved in this browser', { exact: true })).toBeVisible();
+  await button(page, 'Lab').click();
+  await page.getByRole('button', { name: /^Experiments/ }).click();
+  await page.evaluate(() => {
+    const original = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(data, ...args) {
+      if (data.type === 'batch') throw new DOMException('Unable to send', 'DataCloneError');
+      Reflect.apply(original, this, [data, ...args]);
+    };
+  });
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Restart & run').click();
+  await expect(page.getByRole('alert')).toContainText('Unable to send command');
+  const recovery = button(page, 'Export last captured world');
+  await expect(recovery).toBeVisible();
+  const pending = page.waitForEvent('download');
+  await recovery.click();
+  const file = await pending;
+  const saved = parsePersonalWorld(await readFile((await file.path())!, 'utf8'));
+  expect(saved.name).toBe('Captured meadow');
+  expect(saved.checkpoint.tick).toBe(tick);
+});
+
 test('world storage unavailable keeps the active world unsaved and exportable', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', {
