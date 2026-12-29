@@ -6,7 +6,7 @@ import type { GeneticsState } from '../analytics/Genetics';
 import { collectMetrics } from '../analytics/Metrics';
 import { validateCommands, validateMetricHistory, validateMetrics } from '../experiments/resultValidation';
 import { exceedsByteLimit } from '../experiments/jsonSize';
-import { cloneConfig, validateConfig } from '../experiments/config';
+import { cloneConfig, initialSpeciesCounts, validateConfig } from '../experiments/config';
 import { validateGeneticsState, validateIntroductionEvidence } from '../experiments/geneticsPersistence';
 import { validateGenome } from '../evolution/Genome';
 import { GENETICS_VERSION } from '../evolution/HereditaryGenetics';
@@ -76,15 +76,6 @@ function validateAgent(a: Agent, cp: WorldCheckpoint): void {
   count(a.generation, a.id - 1, 'generation');
   if (a.generation === 0) check(a.parentId === null, 'generation-zero parent');
   else count(a.parentId, a.id - 1, 'parent ID', 1);
-  if (a.id <= settings.population) {
-    const random = Math.floor(settings.population * settings.randomRatio);
-    const hunters = Math.floor(settings.population * settings.hunterRatio);
-    const cooperators = Math.floor(settings.population * settings.cooperativeRatio);
-    const original = a.id > settings.population - random ? 'random'
-      : a.id > settings.population - random - hunters ? 'hunter'
-      : a.id > settings.population - random - hunters - cooperators ? 'cooperator' : 'forager';
-    check(a.generation === 0 && a.species === original, 'original cohort identity');
-  }
   shape(a.traits, 'speed perception maxEnergy maxAge', 'genome');
   const baseSpeed = settings.speed * (a.species === 'hunter' ? 1.22 : 1);
   number(a.traits.speed, baseSpeed * .9, baseSpeed * 1.1, 'speed');
@@ -194,8 +185,11 @@ function validateEntities(cp: WorldCheckpoint): void {
     number(f.amount, 0, f.capacity, 'resource amount');
   }
   const byId = new Map<number,Agent>();
+  const counts = initialSpeciesCounts(cp.config.agents);
+  const founders = SPECIES.flatMap(species => Array<Agent['species']>(counts[species]).fill(species));
   for (const a of cp.agents) {
     validateAgent(a, cp); clear(a, 4);
+    if (a.id <= founders.length) check(a.generation === 0 && a.species === founders[a.id - 1], 'original cohort identity');
     byId.set(a.id, a);
   }
   for (const a of cp.agents) {
@@ -272,7 +266,7 @@ export function validateCheckpoint(input: unknown, controllers: readonly AgentCo
     lastEvent = event.tick;
   }
   const genetics = config.controllers.forager.id === 'heritable-forager'
-    ? validateGeneticsState(cp.genetics,config,cp.tick,liveMetrics) : null;
+    ? validateGeneticsState(cp.genetics, config, current, history) : null;
   validateIntroductionEvidence(genetics ?? undefined, commands);
   if (genetics) {
     const living = cp.agents.filter(a => a.controller === 'heritable-forager');

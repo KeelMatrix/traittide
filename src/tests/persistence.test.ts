@@ -127,6 +127,10 @@ describe('configuration and result persistence', () => {
       result.summary.species.forager++;
       result.summary.behaviors.searching++;
     }],
+    ['wrong starting species despite conserved population', result => {
+      result.series[0].species.forager--;
+      result.series[0].species.hunter++;
+    }],
     ['regressing cumulative measurements', result => {
       result.series[1].foodConsumed = result.series[1].counters.foodConsumed = result.summary.foodConsumed + 1;
     }],

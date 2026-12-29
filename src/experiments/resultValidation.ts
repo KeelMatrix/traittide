@@ -1,7 +1,7 @@
 import { SPECIES, type Behavior, type Counters, type ExperimentConfig, type ExternalCommand, type Metrics } from '../engine/types';
 import { MAX_INTRODUCTIONS, validateHabitatEdit } from '../engine/HabitatEdit';
 import { habitatCellCount } from '../engine/Terrain';
-import { validateLive } from './config';
+import { initialSpeciesCounts, validateLive } from './config';
 
 export function validateCommands(input: unknown, endTick: number, world: ExperimentConfig['world']): ExternalCommand[] {
   if (!Array.isArray(input) || input.length > 10000) throw new Error('Commands must be an array with at most 10,000 entries.');
@@ -52,19 +52,15 @@ export function validateMetrics(value: unknown, endTick: number, config: Experim
   if (result.population > config.simulation.maxPopulation || Object.values(species).reduce((a, b) => a + b, 0) !== result.population || Object.values(behaviors).reduce((a, b) => a + b, 0) !== result.population) throw new Error('Metric population totals are inconsistent.');
   if (counters.deaths !== counters.starvation + counters.predation + counters.oldAge || result.births !== counters.births || result.deaths !== counters.deaths || result.foodConsumed !== counters.foodConsumed) throw new Error('Metric event totals are inconsistent.');
   const maxEvents = result.tick * config.simulation.maxPopulation;
+  if (result.tick === 0 && !counters.introductions) {
+    const expected = initialSpeciesCounts(config.agents);
+    if (SPECIES.some(s => species[s] !== expected[s])) throw new Error('Initial species counts disagree with the configuration.');
+  }
   if (result.births > maxEvents || result.deaths > maxEvents ||
       result.population !== config.agents.population + (counters.introductions ?? 0) + result.births - result.deaths) {
     throw new Error('Metric population disagrees with births, deaths and introductions.');
   }
   return result;
-}
-
-/** Both ecological and hereditary samples retain the same suffix, starting at tick zero until full. */
-export function sampleWindow(config: ExperimentConfig, endTick: number) {
-  const { sampleInterval, historyLimit } = config.simulation;
-  const total = Math.floor(endTick / sampleInterval) + 1;
-  const count = Math.min(total, historyLimit);
-  return { count, tickAt: (index: number) => (total - count + index) * sampleInterval };
 }
 
 function checkCumulative(previous: Counters, current: Counters): void {
@@ -80,8 +76,9 @@ function checkCumulative(previous: Counters, current: Counters): void {
 }
 
 export function validateMetricHistory(input: unknown, config: ExperimentConfig, summary: Metrics, commands: ExternalCommand[]): Metrics[] {
-  const window = sampleWindow(config, summary.tick);
-  if (!Array.isArray(input) || input.length !== window.count) throw new Error('Invalid metric history length.');
+  const { sampleInterval, historyLimit } = config.simulation;
+  const total = Math.floor(summary.tick / sampleInterval) + 1;
+  if (!Array.isArray(input) || input.length !== Math.min(total, historyLimit)) throw new Error('Invalid metric history length.');
   let nextCommand = 0, introductions = 0;
   let previous: Counters | undefined;
   function checkSample(sample: Metrics, terminal = false) {
@@ -96,7 +93,7 @@ export function validateMetricHistory(input: unknown, config: ExperimentConfig, 
   }
   const history = input.map((row, index) => {
     const sample = validateMetrics(row, summary.tick, config);
-    if (sample.tick !== window.tickAt(index)) throw new Error('Metric samples must follow the configured sampling interval.');
+    if (sample.tick !== (total - input.length + index) * sampleInterval) throw new Error('Metric samples must follow the configured sampling interval.');
     checkSample(sample);
     return sample;
   });

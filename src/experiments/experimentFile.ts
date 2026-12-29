@@ -70,7 +70,7 @@ export function parseExperimentValue(value: unknown): { config: ExperimentConfig
   const series = validateMetricHistory(r.series, config, summary, commands);
   const hereditary = config.controllers.forager.id === 'heritable-forager';
   if (!hereditary && r.genetics !== undefined) throw new Error('Genetics data requires the heritable-forager controller.');
-  const genetics = hereditary ? validateGeneticsState(r.genetics, config, r.ticks, summary) : undefined;
+  const genetics = hereditary ? validateGeneticsState(r.genetics, config, summary, series) : undefined;
   validateIntroductionEvidence(genetics, commands);
   if (worldId) validateChronicle(r.chronicle, { tick: r.ticks, config, commands, counters: summary.counters, genetics });
   else if (r.chronicle !== undefined) throw new Error('Unexpected world chronicle in a classic result.');

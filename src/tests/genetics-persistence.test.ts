@@ -3,6 +3,7 @@ import type { GeneticsState } from '../analytics/Genetics';
 import { Simulation } from '../engine/Simulation';
 import { cloneConfig, DEFAULT_CONFIG } from '../experiments/config';
 import { validateGeneticsState } from '../experiments/geneticsPersistence';
+import { parseExperiment } from '../experiments/experimentFile';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 
 function simulation(mutationRate = 0.1, founderSpread = 0.2): Simulation {
@@ -21,9 +22,17 @@ const fixtureSimulation = simulation();
 fixtureSimulation.step(1800);
 const fixture = fixtureSimulation.result();
 const copy = (): GeneticsState => structuredClone(fixture.genetics!);
-const parse = (value: unknown): GeneticsState => validateGeneticsState(value, fixture.config, fixture.ticks, fixture.summary);
+const parse = (value: unknown): GeneticsState => validateGeneticsState(value, fixture.config, fixture.summary, fixture.series);
 
 describe('genetics result persistence', () => {
+  it('rejects an ecological sample that contradicts the same tick in the genetics history', () => {
+    const result = structuredClone(fixture);
+    const sample = result.series[1];
+    sample.species.forager--;
+    sample.species.hunter++;
+    expect(() => parseExperiment(JSON.stringify(result))).toThrow(/ecological sample/);
+  });
+
   it('round-trips real bounded-history ecosystem measurements into fully detached data', () => {
     expect(fixture.genetics!.final.heritableBirths).toBeGreaterThan(0);
     expect(fixture.genetics!.final.maxGeneration).toBeGreaterThan(0);
@@ -43,7 +52,7 @@ describe('genetics result persistence', () => {
       const sim = simulation(rate, spread);
       sim.step(ticks);
       const result = sim.result();
-      expect(validateGeneticsState(JSON.parse(JSON.stringify(result.genetics)), result.config, ticks, result.summary)).toEqual(result.genetics);
+      expect(validateGeneticsState(JSON.parse(JSON.stringify(result.genetics)), result.config, result.summary, result.series)).toEqual(result.genetics);
     }
   });
 
@@ -57,7 +66,7 @@ describe('genetics result persistence', () => {
     sim.step(30);
     const result = sim.result();
     expect(result.genetics!.final.population).toBe(0);
-    expect(validateGeneticsState(result.genetics, result.config, result.ticks, result.summary)).toEqual(result.genetics);
+    expect(validateGeneticsState(result.genetics, result.config, result.summary, result.series)).toEqual(result.genetics);
   });
 
   it.each([null, undefined, [], 12, 'invalid'])('rejects a non-object state: %s', value => {

@@ -1,5 +1,5 @@
 import type { ExperimentConfig } from '../engine/types';
-import { cloneConfig, presetConfig, PRESETS, validateConfig } from '../experiments/config';
+import { cloneConfig, initialSpeciesCounts, presetConfig, PRESETS, validateConfig } from '../experiments/config';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 
 export interface EvolutionConfig {
@@ -55,9 +55,7 @@ export function validateEvolutionConfig(input: unknown): EvolutionConfig {
   if (typeof c.scenario !== 'string' || !PRESETS.some(p => p.id === c.scenario)) throw new Error('Unknown evolution scenario.');
   const experiment = validateConfig(c.experiment);
   if (experiment.agents.population < 1 || experiment.agents.population > 500 || experiment.simulation.maxPopulation > 2000) throw new Error('Evolution supports 1–500 initial agents and a population cap of at most 2,000.');
-  const a = experiment.agents;
-  const initialForagers = a.population - Math.floor(a.population * a.hunterRatio) - Math.floor(a.population * a.cooperativeRatio) - Math.floor(a.population * a.randomRatio);
-  if (initialForagers <= 0) throw new Error('Evolution requires at least one initial forager.');
+  if (!initialSpeciesCounts(experiment.agents).forager) throw new Error('Evolution requires at least one initial forager.');
   for (const entry of Object.values(experiment.controllers)) {
     if (!BUILTIN_CONTROLLERS.some(controller => controller.id === entry.id)) throw new Error(`Unknown controller: ${entry.id}`);
   }

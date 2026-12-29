@@ -2,7 +2,7 @@ import { EnvironmentDynamics, pressureFactor } from './Environment';
 import { Chronicle, type DeathCause } from '../analytics/Chronicle';
 import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { collectMetrics, newCounters } from '../analytics/Metrics';
-import { cloneConfig, validateConfig, validateLive } from '../experiments/config';
+import { cloneConfig, initialSpeciesCounts, validateConfig, validateLive } from '../experiments/config';
 import { Random } from './Random';
 import { MAX_WORLD_TICKS, parseCheckpoint, validateCheckpoint, type WorldCheckpoint } from './Checkpoint';
 import { World } from './World';
@@ -95,9 +95,7 @@ export class Simulation {
       return;
     }
     this.world.initialize(this.config, this.random);
-    const total = this.config.agents.population, settings = this.config.agents;
-    const counts: Record<Species, number> = { hunter: Math.floor(total * settings.hunterRatio), cooperator: Math.floor(total * settings.cooperativeRatio), random: Math.floor(total * settings.randomRatio), forager: 0 };
-    counts.forager = total - counts.hunter - counts.cooperator - counts.random;
+    const counts = initialSpeciesCounts(this.config.agents);
     for (const species of SPECIES) for (let i = 0; i < counts[species]; i++) this.world.agents.push(this.spawn(species));
     this.reindex(); this.history.push(this.metrics());
     this.stories?.boundary(0, this.agents, this.environment.reading, this.environment.lastRegion);

@@ -1,5 +1,5 @@
 import { environmentMode } from '../engine/Environment';
-import { SPECIES, type ExperimentConfig, type LiveParameters } from '../engine/types';
+import { SPECIES, type ExperimentConfig, type LiveParameters, type Species } from '../engine/types';
 import { validateEvolvedParameters } from '../evolution/Genome';
 import { validateGeneticsParameters } from '../evolution/HereditaryGenetics';
 import { BIOMES, validateHabitat, type Biome } from '../engine/Terrain';
@@ -16,6 +16,15 @@ export const DEFAULT_CONFIG: ExperimentConfig = {
   },
 };
 export const cloneConfig = (c: ExperimentConfig): ExperimentConfig => JSON.parse(JSON.stringify(c)) as ExperimentConfig;
+
+/** Allocate integer cohorts in spawn order. Foragers receive the rounding remainder. */
+export function initialSpeciesCounts(agents: ExperimentConfig['agents']): Record<Species, number> {
+  const { population } = agents;
+  const hunter = Math.floor(population * agents.hunterRatio);
+  const cooperator = Math.floor(population * agents.cooperativeRatio);
+  const random = Math.floor(population * agents.randomRatio);
+  return { forager: population - hunter - cooperator - random, cooperator, hunter, random };
+}
 export const PRESETS = [
   { id: 'balanced', name: 'Balanced ecosystem', subtitle: 'A living system in delicate balance', description: 'Foragers seek renewable food; hunters pursue prey. Local rules create population pressure.', change: {} },
   { id: 'scarcity', name: 'Resource scarcity', subtitle: 'When every resource matters', description: 'Sparse, slow-growing food puts individual and cooperative survival under pressure.', change: { resources: { count: 160, regeneration: 0.22 }, agents: { hunterRatio: 0.06 } } },

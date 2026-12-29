@@ -63,6 +63,7 @@ describe('resumable live worlds', () => {
     ['missing rock without removal command', c => { c.obstacles.pop(); }],
     ['rock covering creature', c => { Object.assign(c.agents[0], { x: c.obstacles[0].x, y: c.obstacles[0].y }); }],
     ['corrupt history', c => { c.history[0].tick++; }],
+    ['conflicting census and genetics', c => { c.history[0].species.forager--; c.history[0].species.hunter++; }],
     ['future event', c => { c.events[0].tick = c.tick + 1; }],
   ];
   it.each(corruptions)('rejects %s before adopting imported data', (_label, change) => {

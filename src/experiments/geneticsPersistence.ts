@@ -4,7 +4,7 @@ import type { ExperimentConfig, ExternalCommand, Metrics } from '../engine/types
 import { validateGenome, type Genome } from '../evolution/Genome';
 import { founderGenome, geneticsSeed, validateGeneticsParameters } from '../evolution/HereditaryGenetics';
 import { MAX_INTRODUCTIONS } from '../engine/HabitatEdit';
-import { sampleWindow } from './resultValidation';
+import { initialSpeciesCounts } from './config';
 
 const METRIC_FIELDS = ['tick', 'time', 'population', 'meanGenes', 'geneVariances', 'diversity', 'livingLineages', 'extinctLineages', 'maxGeneration', 'meanGeneration', 'heritableBirths', 'mutatedOffspring', 'heritableDeaths'];
 function fail(message: string): never { throw new Error(`Invalid genetics state: ${message}`); }
@@ -53,7 +53,9 @@ function metrics(input: unknown, config: ExperimentConfig, endTick: number, foun
 }
 
 /** Validate exported measurements without replaying the ecosystem or retaining dead-agent graphs. */
-export function validateGeneticsState(input: unknown, config: ExperimentConfig, endTick: number, summary: Metrics): GeneticsState {
+/** The validated ecological history is the sampling schedule for both series. */
+export function validateGeneticsState(input: unknown, config: ExperimentConfig, summary: Metrics, series: readonly Metrics[]): GeneticsState {
+  const endTick = summary.tick;
   const value = record(input, ['version', 'parameters', 'seed', 'initialRandomState', 'postFounderRandomState', 'randomState', 'initial', 'final', 'history', 'lineages', 'founders', 'livingAgents'], 'state');
   if (value.version !== 1) fail('unsupported version; expected 1.');
   const parameters = validateGeneticsParameters(value.parameters), expectedParameters = validateGeneticsParameters(config.controllers.forager.parameters);
@@ -62,7 +64,7 @@ export function validateGeneticsState(input: unknown, config: ExperimentConfig, 
   const postFounderRandomState = count(value.postFounderRandomState, 'post-founder RNG state', 0xffffffff), randomState = count(value.randomState, 'RNG state', 0xffffffff);
   if (seed !== geneticsSeed(config.seed) || initialRandomState !== seed) fail('genetics seed or initial RNG state is inconsistent.');
   const settings = config.agents;
-  const founderCount = settings.population - Math.floor(settings.population * settings.hunterRatio) - Math.floor(settings.population * settings.cooperativeRatio) - Math.floor(settings.population * settings.randomRatio);
+  const founderCount = initialSpeciesCounts(settings).forager;
   const introductions = count(summary.counters.introductions ?? 0, 'introductions', MAX_INTRODUCTIONS);
   const maxId = settings.population + summary.births + introductions;
   const lineagesInput = array(value.lineages, 'lineages', founderCount + introductions);
@@ -77,16 +79,18 @@ export function validateGeneticsState(input: unknown, config: ExperimentConfig, 
   if (initial.tick !== 0 || initial.population !== founderCount || initial.livingLineages !== founderCount || initial.extinctLineages !== 0 || initial.heritableBirths !== 0 || initial.heritableDeaths !== 0 || initial.maxGeneration !== 0 || initial.mutatedOffspring !== 0 || initial.meanGeneration !== 0) fail('initial metrics must describe founders at tick zero.');
   if (final.tick !== endTick || final.population !== summary.species.forager || final.heritableBirths > summary.births || final.heritableDeaths > summary.deaths) fail('final metrics disagree with the ecological summary.');
   const historyInput = array(value.history, 'history', config.simulation.historyLimit);
-  const window = sampleWindow(config, endTick);
-  if (historyInput.length !== window.count) fail('history sample count is inconsistent.');
+  if (historyInput.length !== series.length) fail('history sample count is inconsistent.');
   let previous = initial;
   let sampledIntroductions = 0;
   const history = historyInput.map((entry, index) => {
-    const expectedTick = window.tickAt(index);
+    const sample = series[index];
     // Sampling ends a tick. An external edit stamped with that tick occurs afterwards.
-    while (sampledIntroductions < introducedTicks.length && introducedTicks[sampledIntroductions] < expectedTick) sampledIntroductions++;
+    while (sampledIntroductions < introducedTicks.length && introducedTicks[sampledIntroductions] < sample.tick) sampledIntroductions++;
     const item = metrics(entry, config, endTick, founderCount + sampledIntroductions);
-    if (item.tick !== expectedTick) fail('history samples must follow the configured sampling interval.');
+    if (item.tick !== sample.tick || item.population !== sample.species.forager ||
+        item.heritableBirths > sample.births || item.heritableDeaths > sample.deaths) {
+      fail('history disagrees with the ecological sample.');
+    }
     for (const key of ['heritableBirths', 'heritableDeaths', 'mutatedOffspring', 'maxGeneration', 'extinctLineages'] as const) {
       if (item[key] < previous[key] || item[key] > final[key]) fail(`history ${key} must be monotone and bounded by final measurements.`);
     }
