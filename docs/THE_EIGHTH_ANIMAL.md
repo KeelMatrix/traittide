@@ -27,7 +27,7 @@ npm run case:pip
 
 The first command replays the original two-patch rescue. Replace D7 with any legal site from your own attempt. The report includes the identities of the lost animals, Pip’s first meal and the later census. The second command independently enumerates all legal alternatives, checks the two opening outcomes and exits with an error if the expected totals change.
 
-[The meadow recipe](../src/experiments/CloverHollow.ts) uses seed 31. The case starts at tick 120 with eight animals, their current decisions and both random streams. Both patches are planted in a single habitat edit, in cell order, with L7 fixed. The untouched comparison skips the edit. Each tick is 0.1 simulated seconds.
+[The meadow recipe](../src/experiments/CloverHollow.ts) uses seed 31. The case starts at tick 120 with eight animals, their current decisions and the saved random states for ecology, inheritance and climate. Both patches are planted in a single habitat edit, in cell order, with L7 fixed. The untouched comparison skips the edit. Each tick is 0.1 simulated seconds.
 
 [The case model](../src/experiments/PipCase.ts) records observations, targets, feeding counters and movement through tick 240. The browser receives these records from a local worker. Rewinding moves through recorded frames. Changing sites runs a fresh simulation. The sandbox gets the full tick-240 checkpoint. A separate continuation advances 360 more ticks for the census.
 

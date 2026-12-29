@@ -72,6 +72,11 @@ it('checks the food threshold against policy swaps and both timing controls', ()
   const { seeds, arms } = ration();
   const arm = (label: string) => arms.find(a => a.label === label)!;
   const below = arm('rate-9.999');
+  const threshold = arm('rate-10');
+  expect(below.survivors.flat()).toHaveLength(88);
+  expect(threshold.survivors.flat()).toHaveLength(64);
+  expect(threshold.totalFood).toBeGreaterThan(below.totalFood);
+  expect(threshold.totalFood / below.totalFood).toBeLessThan(1.001);
   expect(below.survivors.every(ids => ids.some(id => id > 4))).toBe(true);
   expect(below).toMatchObject({ shares: 0, hiddenMeals: 6197, borrowedTargets: 1827 });
   expect(arm('plain-9.999').borrowedTargets).toBe(0);

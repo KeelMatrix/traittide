@@ -1,6 +1,6 @@
 # Paired mutation studies
 
-The workbench measures how enabling mutation changes outcomes across matched starting conditions. Open **Experiments → Paired study** and choose a scenario, copy the current experiment draft, or load a saved study configuration. Editing study settings does not apply the live draft.
+The workbench measures how enabling mutation changes outcomes across matched starting conditions. Choose **Paired study** on the Living Worlds start screen, or open **Lab → Experiments → Paired study**. Choose a scenario, copy the current experiment draft, or load a saved study configuration. Editing study settings does not apply the live draft.
 
 **Quick start** runs three paired seeds with 60 starting agents and 600 ticks (20 simulated seconds) per condition. It demonstrates the comparison workflow. Founders have cooldowns before reproduction, so very short runs can finish without any heritable offspring.
 

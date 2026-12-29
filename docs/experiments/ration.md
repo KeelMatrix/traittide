@@ -1,8 +1,8 @@
 # A feeding advantage disappears at one unit per tick
 
-Increase a plant’s growth rate from 9.999 to 10 units per second. Across 32 worlds, total food consumed rises by less than 0.1%. The later four animals go from having at least one survivor in every world to having none. At the higher rate, **exactly #1 and #2 survive every time**.
+Increase a plant’s growth rate from 9.999 to 10 units per second. Across 32 matched worlds, total food consumed rises from 13,345.376 to 13,357.721 units. Survivors fall from **88 to 64** out of 256 starting animals per treatment. At the higher rate, **exactly #1 and #2 survive every time**.
 
-![At 9.999 units per second, IDs 5 and 6 survive most often. At 10, only IDs 1 and 2 survive in all 32 worlds.](results/ration.svg)
+![Each column represents one seed. At least one of IDs 5–8 survives in every column at 9.999 units per second. Only IDs 1 and 2 survive in all 32 worlds at 10.](results/ration.svg)
 
 ```sh
 npm run discover -- ration --check

@@ -76,3 +76,9 @@ assert.equal(pairs[2].result.worldId, pairs[3].result.worldId);
 assert.notEqual(pairs[0].result.worldId, pairs[2].result.worldId);
 assert.equal(JSON.parse(run([...selection, '--verify', habitatStudy], true)).outcome, 'matched');
 console.log('Verified both matched wetland seed pairs.');
+
+// Run the public reproductions against the committed evidence without rewriting it.
+run(['--import', 'tsx', 'scripts/discover.ts', '--check'], true);
+console.log('Verified all four experiment records and figures.');
+run(['--import', 'tsx', 'scripts/pip-case.ts'], true);
+console.log('Verified the two opening replays and all alternative planting sites.');

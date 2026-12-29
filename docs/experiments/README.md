@@ -1,6 +1,6 @@
 # Four experiments in artificial life
 
-What can a population count hide? In TraitTide, a refuge can swap every victim, a meal can change hands because of a random draw, and a gene can spread without affecting a single decision.
+What can a population count hide? In 23 matched worlds a brief refuge changed which founding prey died while leaving the death count unchanged. In a separate experiment a threat-response gene shifted the most in worlds with no hunters.
 
 | Question | Experiment | Comparison |
 | --- | --- | --- |
@@ -23,6 +23,6 @@ The first command runs the simulations and prints summaries. The second runs the
 
 ## Reading the evidence
 
-These are exploratory experiments in engine 1.4.0. Seeds label reproducible worlds. Trying many sites or times in one world measures sensitivity within that world. Repeating a seed adds no independent evidence.
+These are exploratory experiments in engine 1.4.0. Seeds label reproducible worlds. Trying many sites or times in one world measures sensitivity within that world. Repeating a seed adds no independent evidence. The JSON files here are custom summaries for each experiment. Read them alongside the corresponding script. The Lab importers take [experiment results](../MECHANICS.md#determinism-and-exports) and [paired studies](../STUDIES.md) in their own formats.
 
 An intervention at tick *t* happens before the step ending at *t* + 1. Agents act on local observations and can reuse an earlier decision. The engine applies feeding and attacks in ID order. Agents share an ecological random stream, so one changed decision can shift later draws. Genetics uses a separate stream. [Engine rules](../MECHANICS.md) · [Figure source](../../scripts/discoveries/figures.ts)

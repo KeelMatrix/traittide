@@ -110,24 +110,31 @@ export function geneShifts({ genes, rows, replication }: ReturnType<typeof inher
 
 export function feedingChart({ arms, seeds, seconds }: ReturnType<typeof ration>) {
   const marks: string[] = [];
-  for (const n of [0, 8, 16, 24, 32]) {
-    const y = 370 - n * 7;
-    marks.push(text(69, y + 6, n, 16, muted, 400, 'end'), rect(82, y, 835, 1, grid));
+  // Keep each seed in the same column in both treatments. The gaps group eight runs.
+  const x = (i: number) => 177 + i * 20 + Math.floor(i / 8) * 10;
+  for (const [index, label] of ['rate-9.999', 'rate-10'].entries()) {
+    const arm = arms.find(a => a.label === label)!;
+    const color = index === 0 ? teal : rust;
+    const top = 121 + 252 * index;
+    const total = arm.survivors.reduce((n, survivors) => n + survivors.length, 0);
+    marks.push(text(38, top, `${arm.regeneration} units / second`, 23, color, 700),
+      text(923, top, `${total} survivors`, 23, color, 700, 'end'),
+      text(151, top + 30, 'Seed', 16, muted, 400, 'end'),
+      center(888, top + 30, 'Total', 16, muted));
+    seeds.forEach((seed, i) => marks.push(center(x(i), top + 30, seed, 15, muted)));
+    for (const [row, count] of arm.byId.entries()) {
+      const id = row + 1, y = top + 52 + row * 20 + (row < 4 ? 0 : 8);
+      if (row === 0 || row === 4) {
+        marks.push(text(38, y + 36, row ? 'Cooperative' : 'Forager', 15, muted, 700));
+      }
+      marks.push(text(151, y + 6, '#' + id, 17, ink, 700, 'end'), center(888, y + 6, count, 17, ink, 700));
+      arm.survivors.forEach((ids, i) => {
+        const alive = ids.includes(id);
+        marks.push(dot(x(i), y, alive ? 8 : 2.5, alive ? color : '#b6c4c3'));
+      });
+    }
   }
-  for (const [i, key] of ['rate-9.999', 'rate-10'].entries()) {
-    const arm = arms.find(a => a.label === key)!;
-    const color = [teal, rust][i];
-    marks.push(rect(83 + i * 270, 102, 18, 18, color, 3),
-      text(111 + i * 270, 117, `${arm.regeneration} food units / second`, 17, color, 700));
-    arm.byId.forEach((n, j) => {
-      const cx = 135 + 104 * j, x = cx + (i ? 19 : -19);
-      marks.push(rect(x - 16, 370 - n * 7, 32, n * 7, color),
-        center(x, 362 - n * 7, n, 16, color, 700));
-      if (!i) marks.push(center(cx, 395, '#' + (j + 1), 17, ink, 700));
-    });
-  }
-  marks.push(rect(93, 412, 396, 2, grid), rect(510, 412, 396, 2, grid),
-    center(291, 441, 'Forager policy', 18, muted), center(708, 441, 'Cooperative policy, donations off', 18, muted));
-  return figure(468, 'A tiny increase in food leaves only #1 and #2 alive',
-    `Survival counts at ${seconds} seconds   /   ${seeds.length} matched seeds, one patch, decisions every five ticks.`, marks);
+  marks.push(rect(38, 347, 885, 1, grid));
+  return figure(598, 'Who survives when the plant grows faster?',
+    `Each column follows one seed. Large dots show animals alive at ${seconds} seconds. Small dots show deaths.`, marks);
 }

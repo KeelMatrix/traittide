@@ -10,7 +10,7 @@ npm run discover -- patches --check
 
 ## Separate the two plants
 
-Restore seed 31 at tick 120, including cached decisions and both random streams. For each legal site other than L7, plant there alone, then replay with both plants in a single edit sorted by cell. Include D7, the puzzle’s starting placement. Count only the original eight at tick 240.
+Restore seed 31 at tick 120, including cached decisions and the random states for ecology, inheritance and climate. For each legal site other than L7, plant there alone, then replay with both plants in a single edit sorted by cell. The 154 sites include D7, the starting placement, plus the 153 alternatives in the interactive case. Count only the original eight at tick 240.
 
 Adding L7 improves survival at 114 of 154 sites, ties at 38 and worsens it at two. Pip goes from alive to dead at 64 sites, **55 of them group improvements**. The reverse happens at L2 and F6. No single placement in the sweep saves all eight. Twenty pairs do.
 
