@@ -78,7 +78,9 @@ No collective pattern is scripted. Report sharing as a fixed policy, never as le
 | Tick cost/TPS | Measured worker engine cost and wall-clock throughput; excludes snapshot serialization, rendering, and scheduling overhead from the per-tick cost |
 | FPS | Completed Canvas animation frames per measured wall-clock interval; background-tab throttling can lower it |
 
-History is a bounded sliding window. Summary counters cover the whole run even when old samples have been discarded. CSV appends the final summary if the last regular sample differs from the final tick. Comparisons display their starting seeds and changed parameters; external command differences also matter.
+History is a bounded sliding window. Summary counters cover the whole run even when old samples have been discarded. Live charts receive a compact view of every retained sample. Checkpoints and JSON results keep complete samples.
+
+The engine samples at tick zero and at each configured interval, before commands stamped with that tick. The final summary includes terminal commands. For example, introducing a creature at a sampled final tick raises the summary population by one while the regular sample still records the earlier count. CSV uses the summary for its final row and includes that tick once.
 
 ## Determinism and exports
 
@@ -88,6 +90,12 @@ Entity creation, decisions, spatial traversal, sorting, and interactions use sta
 
 An environment command with tick `T` applies after exactly `T` completed ticks and before the next tick. Multiple commands at the same tick retain recorded order. Commands at the final tick are applied before final summary/fingerprint capture. Pause, speed, pan, zoom, selection, and rendering frequency do not alter physical rules, so they do not need entries in the command log.
 
-For equivalent state, preserve starting configuration (including seed), engine/controller implementations and versions, fixed tick count, and external command sequence. Creation timestamps are metadata and excluded from determinism. The fingerprint includes PRNG state, next ID, active configuration, agents, food, counters and cached actions. Heritable runs include genetics RNG state, lineage counters and genetics measurements. Generated runs also include the actual terrain and placed rocks. The FNV-1a fingerprint helps detect divergence. Verifying a study's recorded measurements requires recomputing and comparing the scientific payload. Result imports check the engine version and versions of the configured controllers. Classic recipes use configuration version 1. A generated world uses configuration version 2 with the version 1 habitat generator. Run reports record evidence for replay from tick zero. [Generated recipes and limits](LIVING_WORLDS.md)
+For equivalent state, preserve the starting configuration (including seed), engine and controller versions, tick count and ordered commands. Classic recipes use configuration version 1. A generated world uses configuration version 2 with the version 1 habitat generator. [Generated recipes and limits](LIVING_WORLDS.md)
+
+**Import checks consistency.** A result file must fit within 20,000,000 UTF-8 bytes. The browser and headless CLI check the versions of configured controllers, the retained sample schedule, population accounting and cumulative counters. Heritable runs must agree on forager counts across both histories. Plausible but incorrect measurements can still pass these checks.
+
+**Replay checks measurements.** With the original settings, a standalone replay starts at tick zero and compares the recorded evidence, excluding creation time and versions of unused controllers. [Paired studies](STUDIES.md) compare completed conditions against a fresh run. Changing the settings creates a variation.
+
+**Fingerprints depend on serialization.** The engine computes a 32-bit FNV-1a fingerprint over JSON containing the tick, ecological random state, next agent ID, active configuration, agents, food, counters and cached actions. Heritable runs include genetic random state, lineage counters and genetics measurements. Seasonal runs include climate state. Generated runs include terrain and placed rocks. Reordering object keys in a checkpoint can change the fingerprint even when the measurements agree. Preserve the original export for comparison. A matching fingerprint alone cannot authenticate a result.
 
 Changes to policy/physics/math require versioning and fresh baseline validation. Floating point and custom controllers still warrant testing on a new JS runtime. The supplied validation includes same-runtime deterministic tests and an explicit browser-to-headless reproduction check.
