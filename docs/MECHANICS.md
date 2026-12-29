@@ -1,20 +1,20 @@
 # TraitTide mechanics and metric definitions
 
-Engine **1.3.0** uses abstract world, energy and simulated-time units. Interpret the results as observations about this artificial ecosystem.
+Engine **1.4.0** uses abstract world, energy and simulated-time units. Interpret the results as observations about this artificial ecosystem.
 
 ## Time and processing order
 
 The default fixed timestep is `1/30` simulated second. The UI scheduler changes the number of ticks executed, never their duration. A headless `step(N)` performs the same ticks as the worker. Agents are created with monotonically increasing IDs and processed in that stable order. Newborns act starting on the next tick.
 
-Each tick:
+Initialization, restoration and introductions index the current population. Each tick proceeds in this order.
 
 1. Regenerate each food source, capped by its capacity.
-2. Rebuild the agent spatial index using start-of-tick positions.
-3. Decide for agents due for an observation, or without a cached action. The default interval is five ticks, staggered by agent ID. Decisions see start-of-tick positions and detached state copies.
-4. Apply validated steering, swept obstacle/world-boundary collision, movement costs, aging, and cooldowns.
-5. Apply eating, attacking, sharing, and reproduction in stable ID order. Interaction checks use current post-movement positions and living targets. An agent may affect a later agent's eligibility within this phase.
-6. Remove dead agents and append newborns.
-7. Increment the tick and collect a sample when due.
+2. Decide for agents due for an observation, or without a cached action. The default interval is five ticks, staggered by agent ID. Decisions see start-of-tick positions and detached state copies.
+3. Apply validated steering, swept obstacle/world-boundary collision, movement costs, aging, and cooldowns.
+4. Apply eating, attacking, sharing, and reproduction in stable ID order using post-movement positions. Agents at maximum age cannot act but can still be targeted until removal if their health and energy remain positive. Earlier interactions can affect later agents' eligibility.
+5. Remove dead agents and append newborns.
+6. Increment the tick and rebuild the spatial index so observers and the next decision see the same population and positions.
+7. Advance the seasonal schedule and collect a sample when due.
 
 ID ordering is an explicit model choice and can introduce tie-breaking bias. Controllers use cached decisions between observations; an agent can continue toward a target that moved or died, but the engine revalidates every interaction.
 
@@ -35,7 +35,7 @@ Actions contain steering, throttle, a behavior label, optional target/eat/attack
 | Maintenance | Every living movement-phase agent loses `metabolism × dt`, including resting agents. |
 | Movement | Lose `0.015 × actual displacement` energy. |
 | Eating | Non-hunters within 10 units transfer `min(source energy, 24 × dt, remaining reserve capacity)` from a source to themselves. |
-| Attack | Hunters within 13 units deal 32 health damage, pay one energy, and receive a 0.65-second cooldown. Initial health is 60. |
+| Attack | Hunters within 13 units of prey outside sanctuary cells deal 32 health damage, pay one energy, and receive a 0.65-second cooldown. Initial health is 60. |
 | Successful hunt | On the lethal hit, gain `prey current energy × predatorEfficiency`, capped at the hunter's maximum. Prey is removed during death processing. Efficiency below one and cap overflow dissipate energy; configurations above one deliberately model an external energy bonus. |
 | Sharing | A cooperative donor above 60 energy, within 18 units of a living non-hunter, transfers up to 12 energy without loss, bounded by donor reserve and receiver capacity. Cooldown: one second. The default policy requests sharing only above 100 energy when an ally is below 45. |
 | Reproduction | A living agent at its threshold and with no reproduction cooldown may reproduce below the population cap. Deduct eight energy, give 45% of the remainder to its child, retain 55%, then wait 20 seconds. Hunters require 1.1 times the configured threshold. No energy is created by birth. |

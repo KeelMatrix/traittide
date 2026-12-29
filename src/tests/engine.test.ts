@@ -217,6 +217,52 @@ describe('empty and crowded worlds', () => {
 });
 
 describe('observations', () => {
+  it('reflects births and age deaths at the completed tick boundary', () => {
+    const simulation = controlled(() => ({ steering: { x: 0, y: 0 }, throttle: 0, behavior: 'resting', reproduce: true }), 2);
+    const [parent, elderly] = simulation.agents;
+    parent.energy = 120;
+    elderly.age = elderly.traits.maxAge - 0.01;
+    simulation.step();
+    const child = simulation.agents[1];
+    expect(child.parentId).toBe(parent.id);
+    expect(simulation.observe(parent).allies.map(a => a.id)).toEqual([child.id]);
+  });
+
+  it('sees a neighbor that just crossed a spatial cell boundary', () => {
+    const simulation = controlled(({ self }) => ({
+      steering: { x: -1, y: 0 }, throttle: self.id === 1 ? 0 : 1, behavior: 'searching',
+    }), 2);
+    const [observer, approaching] = simulation.agents;
+    observer.x = 65;
+    observer.traits.perception = 10;
+    approaching.x = 82;
+    approaching.traits.speed = 100;
+    simulation.world.agentIndex.rebuild(simulation.agents);
+    expect(simulation.observe(observer).allies).toEqual([]);
+    simulation.step();
+    expect(simulation.observe(observer).allies.map(a => a.id)).toEqual([approaching.id]);
+  });
+
+  it('matches exhaustive nearest-neighbor sorting across crowded mixed populations and food', () => {
+    const value = config(150);
+    Object.assign(value.agents, { hunterRatio: 0.35, cooperativeRatio: 0.3, perception: 140 });
+    value.resources.count = 200;
+    const simulation = new Simulation(value);
+    simulation.step(8);
+    for (const self of simulation.agents.slice(0, 8).concat(simulation.agents.slice(-8))) {
+      const nearest = (points: (Pick<Agent, 'id' | 'x' | 'y'>)[]) => points
+        .map(p => ({ id: p.id, distance: Math.sqrt((self.x - p.x) ** 2 + (self.y - p.y) ** 2) }))
+        .filter(p => p.distance <= self.traits.perception)
+        .sort((a, b) => a.distance - b.distance || a.id - b.id)
+        .slice(0, 24).map(p => p.id);
+      const hunter = self.species === 'hunter';
+      const view = simulation.observe(self);
+      expect(view.allies.map(a => a.id)).toEqual(nearest(simulation.agents.filter(a => a !== self && (a.species === 'hunter') === hunter)));
+      expect((hunter ? view.prey : view.threats).map(a => a.id)).toEqual(nearest(simulation.agents.filter(a => (a.species === 'hunter') !== hunter)));
+      expect(view.food.map(f => f.id)).toEqual(nearest(simulation.world.food.filter(f => f.amount >= 1)));
+    }
+  });
+
   it('isolates nested agent, food, obstacle, ally memory, and world data', () => {
     const simulation = controlled(idle, 2);
     const [self, ally] = simulation.agents;

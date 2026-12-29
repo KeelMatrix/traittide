@@ -13,13 +13,21 @@ export class SpatialIndex<T extends Vec2> {
     }
   }
   query(x: number, y: number, radius: number): T[] {
-    const out: T[] = [], r2 = radius * radius, s = this.cellSize;
+    const out: T[] = [];
+    this.visit(x, y, radius, item => out.push(item));
+    return out;
+  }
+  /** Stream dense neighborhoods without materializing every matching entity. */
+  visit(x: number, y: number, radius: number, accept: (item: T, distanceSquared: number) => void): void {
+    const r2 = radius * radius, s = this.cellSize;
     for (let cy = Math.floor((y - radius) / s); cy <= Math.floor((y + radius) / s); cy++) {
       for (let cx = Math.floor((x - radius) / s); cx <= Math.floor((x + radius) / s); cx++) {
         const cell = this.cells.get(`${cx},${cy}`);
-        if (cell) for (const p of cell) if ((p.x - x) ** 2 + (p.y - y) ** 2 <= r2) out.push(p);
+        if (cell) for (const p of cell) {
+          const distanceSquared = (p.x - x) ** 2 + (p.y - y) ** 2;
+          if (distanceSquared <= r2) accept(p, distanceSquared);
+        }
       }
     }
-    return out;
   }
 }

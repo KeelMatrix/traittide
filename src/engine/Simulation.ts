@@ -13,14 +13,13 @@ import { GeneticsTracker, type GeneticsMetrics, type GeneticsState } from '../an
 import { researchHistory } from '../analytics/ResearchSnapshot';
 import { prepareHabitatEdit, type HabitatEdit } from './HabitatEdit';
 import type { Vec2 } from './types';
-import { ENGINE_VERSION, SPECIES, type Agent, type AgentAction, type AgentController, type AgentObservation, type AgentView, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type LiveParameters, type Metrics, type SimulationSnapshot, type Species } from './types';
+import { ENGINE_VERSION, SPECIES, type Agent, type AgentAction, type AgentController, type AgentObservation, type ExperimentConfig, type ExperimentResult, type ExternalCommand, type LiveParameters, type Metrics, type SimulationSnapshot, type Species } from './types';
+import { copyAgent, observeAgent } from './Observation';
 
 export { ENGINE_VERSION } from './types';
 const RESTORE = Symbol('validated checkpoint');
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => hypot(a.x - b.x, a.y - b.y);
-const copyMemory = (a: Agent) => ({ ...a.memory, food: a.memory.food ? { ...a.memory.food } : null });
-function copyAgent(a: Agent): Agent { return { ...a, traits: { ...a.traits, ...(a.traits.genome ? { genome: [...a.traits.genome] } : {}) }, memory: copyMemory(a), perceived: { ...a.perceived }, recentActions: [...a.recentActions] }; }
 
 export class Simulation {
   readonly initialConfig: ExperimentConfig;
@@ -42,7 +41,7 @@ export class Simulation {
   tick = 0;
   private nextId = 1;
   private actions = new Map<number, AgentAction>();
-  private byId = new Map<number, Agent>();
+  private readonly byId = new Map<number, Agent>();
   private readonly stories: Chronicle | null;
   private readonly recentEvents: WorldEvent[] = [];
 
@@ -156,21 +155,13 @@ export class Simulation {
     this.stories?.origin(parent ? this.tick + 1 : this.tick, parent ? 'birth' : placement ? 'introduced' : 'founder', agent, parent);
     return agent;
   }
-  private reindex(): void { this.world.agentIndex.rebuild(this.agents); this.byId = new Map(this.agents.map(a => [a.id, a])); }
-  /** Observations are detached copies, never references to mutable world entities. */
+  private reindex(): void {
+    this.world.agentIndex.rebuild(this.agents);
+    this.byId.clear();
+    for (const agent of this.agents) this.byId.set(agent.id, agent);
+  }
   observe(agent: Agent): AgentObservation {
-    const nearby = this.world.agentIndex.query(agent.x, agent.y, agent.traits.perception)
-      .filter(a => a.id !== agent.id && a.health > 0 && a.energy > 0).sort((a, b) => distance(agent, a) - distance(agent, b) || a.id - b.id);
-    const view = (a: Agent): AgentView => ({ id: a.id, x: a.x, y: a.y, species: a.species, energy: a.energy, health: a.health, foodMemory: a.memory.food ? { ...a.memory.food } : null });
-    const isHunter = agent.species === 'hunter';
-    const food = this.world.foodIndex.query(agent.x, agent.y, agent.traits.perception).filter(f => f.amount >= 1).sort((a, b) => distance(agent, a) - distance(agent, b) || a.id - b.id).slice(0, 24).map(f => ({ ...f }));
-    const allies = nearby.filter(a => isHunter ? a.species === 'hunter' : a.species !== 'hunter').slice(0, 24).map(view);
-    const threats = isHunter ? [] : nearby.filter(a => a.species === 'hunter').slice(0, 24).map(view);
-    const prey = isHunter ? nearby.filter(a => a.species !== 'hunter' && !this.world.protectedFromHunting(a)).slice(0, 24).map(view) : [];
-    return { tick: this.tick, dt: this.config.simulation.fixedDeltaTime, self: copyAgent(agent), food, allies, threats, prey,
-      obstacles: this.world.obstacleIndex.query(agent.x, agent.y, agent.traits.perception).slice(0, 16).map(o => ({ ...o })),
-      ...(this.world.terrain ? { terrain: this.world.terrainObservation(agent, agent.traits.perception) } : {}),
-      world: { width: this.world.width, height: this.world.height }, reproductionThreshold: this.config.agents.reproductionThreshold };
+    return observeAgent(this.world, this.config, this.tick, agent);
   }
   applyEnvironment(values: LiveParameters): void {
     const clean = validateLive(values);
@@ -204,7 +195,6 @@ export class Simulation {
       const pressure = pressureFactor(this.config, this.environment.reading, this.world.terrain, food);
       food.amount = Math.min(food.capacity, food.amount + growth * pressure);
     }
-    this.reindex();
     // All decisions see positions at the start of the tick; effects apply in ascending identity order.
     for (const a of this.agents) {
       if (!this.actions.has(a.id) || (this.tick + a.id) % this.config.simulation.decisionInterval === 0) {
@@ -282,6 +272,8 @@ export class Simulation {
       } else alive.push(a);
     }
     this.world.agents = alive.concat(children); this.tick++;
+    // Observers between steps must see the same neighborhood as the next decision.
+    this.reindex();
     this.environment.advance(this.tick);
     this.stories?.boundary(this.tick, this.agents, this.environment.reading, this.environment.lastRegion);
     while (this.recentEvents.length && this.tick - this.recentEvents[0].tick >= 48) this.recentEvents.shift();
