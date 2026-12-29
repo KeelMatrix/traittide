@@ -1,8 +1,14 @@
 # Living Worlds field guide
 
-Living Worlds opens on a still portrait of a generated habitat. It shows the actual positions of the founders, rocks and food at tick zero. The smaller biome illustrations identify the three habitat families.
+Start a generated habitat in **Living Worlds**. Its preview shows the actual positions of the founders, rocks and food at tick zero. The smaller biome illustrations identify the three habitat families. **Investigate Pip** opens a [fixed pair of replays](THE_EIGHTH_ANIMAL.md). **Paired study** opens the [mutation workbench](STUDIES.md) with its own configuration.
 
-Screenshots from the production app show the [meadow selector](images/meadow-preview.png), [a followed hare in wetlands](images/living-worlds.png) and the [drylands selector on a narrow screen](images/drylands-mobile.png).
+![The Wetlands habitat at tick 292 with the northwest dry spell in recovery and 45 creatures alive](images/wetlands.png)
+
+This production capture uses Wetlands, seed 24, the default mixed community and seasonal conditions. At tick 292 the census shows 54 founders plus two births minus 11 deaths. Reproduce the same boundary with the command below.
+
+```sh
+npm run headless -- --biome wetlands --seed 24 --ticks 292 --output output/wetlands.json
+```
 
 ## Choose a world and follow a life
 
@@ -138,4 +144,4 @@ Each dimension must be an integer from 240 to 2,400 world units. The grid uses a
 
 Terrain, rock placement and resource placement have separately derived random streams. Ecology and heritable genetics keep their own streams. Terrain decoration uses a stateless visual hash. The live worker sends the terrain when the world or terrain revision changes. The renderer caches the painted terrain and draws plants, rocks and creatures from the latest snapshot. Brush previews use the same camera transform as creature selection. Input and state changes invalidate the paused scene on demand.
 
-See the [Habitat Creator verification report](HABITAT_CREATOR_VALIDATION.md) for the production journey and cross-platform continuation checks.
+See [local verification](LOCAL_VERIFICATION.md) for production browser and continuation checks.

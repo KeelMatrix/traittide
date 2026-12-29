@@ -46,7 +46,7 @@ Inspection, camera controls, playback speed and pausing are free. Measured attem
 
 Engine 1.4.0, challenge rules version 1 and checkpoint schema 2 are required. A compact deterministic ID indexes a definition. Comparisons also check the entire canonical frozen start and rules. Equal titles or seeds do not establish comparability. Changing a title alone preserves comparability. Changing the terrain, tick, inherited population, even an unused allowed tool price, or any objective changes the underlying comparison.
 
-The recalibrated curated cards produce new identities. Imported files still supply their own complete start and rules. For example, checking a previously exported Meadow refuge result evaluates the population or food objective specified in that file. Loading a title from the current card catalog is never part of verification.
+Verification uses the rules in the file. A saved Meadow refuge result retains its own objective even if the current catalog entry changes.
 
 Verification restores the frozen checkpoint and replays only the attempt's accepted actions and elapsed ticks. It recomputes every debit, streak, environmental check and outcome. The original and recomputed evidence remain available separately. A mismatch identifies the first differing field or rejected action. Verification includes the entire ending checkpoint, including hidden decision caches, RNG and chronicle. Resuming verifies the saved evidence and continues the reconstructed boundary state. This does not require replaying any ticks preceding the frozen start.
 
@@ -57,6 +57,7 @@ A matching replay establishes that the supplied start and interventions produce 
 | Limit | Value |
 | --- | --- |
 | Frozen start | 2 MiB of compact UTF-8 checkpoint JSON, up to 512 prior world commands, generated habitat with the current built-in controller registry |
+| Local rescue shelf | 12 definitions, attempts and results combined, up to 48 MiB of encoded files per origin |
 | Portable file | 12 MiB of UTF-8 JSON per definition, unfinished attempt or result |
 | Attempt horizon | 1–3,600 ticks, ending by world tick 10,000,000 |
 | Population and compute | Maximum configured population 512 and at most 1,000,000 population-cap × attempt ticks |
@@ -68,12 +69,3 @@ A matching replay establishes that the supplied start and interventions produce 
 The limits apply before playing, including for a copied My World. They reserve space for the frozen and current checkpoints and bound replay work. A budget of 1,000 can purchase at most 1,000 changed cells, which also bounds newly introduced lineage records. Food/geometry limits, the chronicle's own retention and the 512-agent cap continue to apply. Validation rejects logically impossible original-family counts, unreachable deadline phases, thresholds above physical bounds, and combinations whose necessary purchases exceed the budget. Structural checks leave competing resource use, emergent population dynamics and general solvability to actual play.
 
 The shared types, constructor, identity comparison and work checks live in `src/challenges/ChallengeDefinition.ts`. Mutation, continuous intervals, capture, replay and verification live in `src/challenges/Challenge.ts`. Both browser and Node use those modules. Focused regressions exercise rejected-command purity, same-tick precedence, exact copied state, pruning, continuation and tampered claims.
-
-## Bounded capacity probe
-
-Native Node 26.7.0 on Windows completed this 700-tick fixture with 320 starting heritable foragers, 400 plants, all 256 command slots used, 512 living individuals at the end and 700 entries in both histories. The frozen start measured 532,630 bytes. The whole ending evidence measured 2,580,405 bytes and matched full replay. Sizes are compact serialized UTF-8 bytes.
-
-```powershell
-npx.cmd vitest run src/tests/challenge.test.ts --maxWorkers=1
-node --import tsx --input-type=module -e "import{Simulation}from'./src/engine/Simulation.ts';import{createChallenge,ChallengeSession,verifyChallenge}from'./src/challenges/Challenge.ts';import{livingWorldConfig}from'./src/experiments/livingWorld.ts';let c=livingWorldConfig('wetlands',24);Object.assign(c.simulation,{maxPopulation:512,historyLimit:700,sampleInterval:1});Object.assign(c.agents,{population:320,hunterRatio:0,cooperativeRatio:0,randomRatio:0});c.resources.count=400;const s=new Simulation(c),d=createChallenge(s.checkpoint(),{title:'Retention check',description:'',duration:700,budget:1000,completion:'deadline',requiredPhase:'any',objectives:[{metric:'foodSites',min:1,holdTicks:700}],costs:{regeneration:1}});const r=new ChallengeSession(d,'capacity');for(let i=0;i<256;i++)r.intervene({tool:'regeneration',value:1+i%2});r.step(700);const e=r.evidence();console.log('bytes',Buffer.byteLength(JSON.stringify(d.start)),Buffer.byteLength(JSON.stringify(e)),'retained',e.checkpoint.history.length,e.checkpoint.genetics.history.length,'pop',e.progress.measurements.population,'commands',e.commands.length,'verification',verifyChallenge(e).matched);"
-```

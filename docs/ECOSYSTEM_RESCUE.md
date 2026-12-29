@@ -2,8 +2,6 @@
 
 Choose **Start this world** for an open-ended habitat or **Try a challenge** for a habitat with a goal, deadline and a limited budget. On a return visit, **Continue your world** opens a named habitat and **Continue your rescue** reopens a saved attempt. Both open paused. Time away adds no simulated time.
 
-![Meadow refuge with an edible patch and an active planting tool](images/quality-active-laptop.png)
-
 ## Play a rescue
 
 A rescue starts paused in **Inspect**. Click or tap a creature, or use the creature inspection control. Panning, zooming and reading hints are free. The map distinguishes ringed edible patches from decorative grass and flowers. Watch the patch count and food eaten as the world runs.

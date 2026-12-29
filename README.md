@@ -1,128 +1,67 @@
 # TraitTide
 
-**Adding food saved two animals. Why did a third starve?**
+**A faster-growing plant left fewer survivors.** Raise its regrowth from 9.999 to 10 units per second and the survivor count falls from **88 to 64** across 32 matched worlds. At the higher rate, the same two animals survive every time. They have the lowest IDs.
 
-TraitTide is an **experimental artificial-life sandbox**. In its first playable mystery, *The Eighth Animal*, eight animals face a dry spell. Plant two berry patches and a young hare named Pip dies. Leave the meadow alone and Pip lives.
+TraitTide is an experimental artificial-life sandbox built in TypeScript. It lets you trace an unexpected outcome back to the rules of a simulation, change one condition and replay the same starting world.
 
-**Can you save all eight by moving one patch?** Follow Pip through two synchronized histories, rewind to the same moment and test your idea. The simulator decides who survives.
+![Survival at 36 seconds across 32 seeds. At 9.999 units per second every run has a survivor among animals 5–8. At 10, only animals 1 and 2 survive in every run.](docs/experiments/results/ration.svg)
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/the-eighth-animal.png">
-  <img src="docs/images/the-eighth-animal.webp" alt="Two replays of Clover Hollow. Pip switches between berry patches and starves in the original rescue, but finds food after four seconds in the untouched meadow.">
-</picture>
+Each world starts with eight animals and one plant. In a tenth of a second, an empty plant grows **0.9999 or 1 unit**. Animals can see it at one unit. They can keep eating on a cached decision even when they can no longer see it. The engine serves eligible animals in ID order.
 
-## Quick start
+Make every animal decide every tick and the difference disappears. Both rates leave only #1 and #2 alive. This is a finding about how the simulator schedules decisions and feeding. It tells us little about cooperation in nature.
 
-Install Node.js 24 or 26. From the project directory, install the locked dependencies.
+[Read the controls](docs/experiments/ration.md) · [Inspect 480 trials](docs/experiments/results/ration.json) · [Read the experiment code](scripts/discoveries/ration.ts)
+
+## Run it locally
+
+Use Node.js 24 or 26 and npm. From the repository root, install the locked dependencies and reproduce the figure.
 
 ```sh
 npm ci
+npm run discover -- ration --check
 ```
 
-Start the local app and open [TraitTide on localhost](http://127.0.0.1:5173/).
+Expect `Verified ration.json and ration.svg`. The command runs the simulations and compares both outputs with the checked-in files. Run `npm run discover -- --check` for all four experiments. No browser required.
+
+To open the interactive sandbox, run the following command and visit [127.0.0.1:5173](http://127.0.0.1:5173/).
 
 ```sh
 npm run dev
 ```
 
-On Windows, use `npm.cmd` if PowerShell blocks the npm script shim. You can also launch `start-traittide.cmd`. After installation, the app and its research tools run offline.
+On Windows, use `npm.cmd` if PowerShell blocks `npm`, or launch [start-traittide.cmd](start-traittide.cmd). The app runs locally. Saves belong to this browser and origin. Export worlds before clearing site data and check names and notes before sharing files.
 
-## Play The Eighth Animal
+## Follow one animal through two histories
 
-1. Choose **Investigate Pip** in Living Worlds. Compare the pale trails. The dashed line points to the animal’s food target. Jump between the first sighting, first switch and first bite, or drag the clock.
-2. Choose **Rewind & move a patch**. Pick a square on the map, use the arrow keys or select a coordinate. **Test this site** replays the dry spell with just that change.
-3. At **Recovery**, check who made it. Births don't replace any of the original eight. Look one cycle ahead to see which families remain, or **Continue in sandbox** to take over the meadow at recovery.
+Choose **Investigate Pip → First bite · no planting**. Both replays start at the same tick in the same meadow. Four seconds later, Pip has eaten on the right. On the left, two extra patches have drawn him onto a different path.
 
-### Check the puzzle locally
+![Production replay at 4.0 seconds. Pip targets D7 without a bite in the planted meadow. In the untouched meadow he just ate at F5.](docs/images/first-bite.png)
 
-The browser and command line use the same seeded TypeScript simulation. Run an independent sweep of every legal move or replay the original planting at D7. Replace D7 with a square from your own attempt.
+At **Recovery**, five of the original eight survive in the untouched meadow. With the two patches, seven survive but Pip starves. Choose **Rewind & move a patch** to try another placement. [Check all 153 alternatives](docs/THE_EIGHTH_ANIMAL.md) with `npm run case:pip`.
 
-```sh
-npm run case:pip
-npm run case:pip -- --site D7
-```
+To explore freely, pick a biome and **Start this world**. Or choose **Paired study → Use mutation example → Start study**. In that example, each run has 15 heritable births. Nine offspring have changed genomes with mutation enabled and zero with it disabled. **Verify saved measurements** reruns both conditions and compares the evidence.
 
-[How the case works, evidence and optional spoilers](docs/THE_EIGHTH_ANIMAL.md) · [Case model](src/experiments/PipCase.ts) · [Verification script](scripts/pip-case.ts)
+## What else changes the outcome?
 
-## Explore freely
+| Observation | How to investigate |
+| --- | --- |
+| A refuge lasting one tick changed the victims in 69 of 118 eligible worlds. In 23, the death count stayed the same. | [Compare the hunter’s timelines](docs/experiments/sanctuary.md) |
+| A berry patch appeared for one tick, fed nobody and changed who survived. Only one of 120 timings did this. | [Trace the shared random stream](docs/experiments/patches.md) |
+| In 12 of 64 follow-up worlds with no hunters or mutation, a threat-response gene showed the largest shift in population mean. | [Reconstruct the averages from family sizes](docs/experiments/inheritance.md) |
+| A small evolutionary search improved its training score and lost to the hand-written policy on every held-out seed. | [Reproduce the three validation runs](docs/EVOLUTION.md) |
 
-Choose **Meet Clover & Bramble** for a shorter story. Plant near one family or leave the meadow alone. **Try another choice** starts at the same moment and lets you test both patches together.
+These are exploratory results for specific configurations and horizons. A hundred placements in one meadow still describe one meadow. [Methods and reproduction commands](docs/experiments/README.md)
 
-<details>
-<summary>See the guided story</summary>
+## Inside the simulator
 
-![Clover and Bramble in their meadow, with two possible sites for a new berry patch](docs/images/clover-hollow.png)
+- **One engine, two ways to run it.** [Simulation](src/engine/Simulation.ts) advances fixed ticks. Policies see bounded observations from a spatial index before the engine resolves movement and interactions. React coordinates [workers](src/workers/) and a [Canvas renderer](src/rendering/CanvasRenderer.ts). Node runs the same engine without the UI.
+- **Rewind or resume.** A [replay](src/experiments/ExperimentRunner.ts) starts from a versioned recipe and applies ordered, tick-stamped commands. A [checkpoint](src/engine/Checkpoint.ts) resumes mid-run, including cached actions and the random states for ecology, inheritance and climate.
+- **Check the measurements.** [Paired studies](src/experiments/Study.ts) match environments and founder genomes before changing mutation. [Verification](src/experiments/StudyVerification.ts) recomputes completed conditions and compares recorded fields. A matching state fingerprint alone cannot establish that the reported measurements are correct.
 
-</details>
+[Mechanics and metrics](docs/MECHANICS.md) · [Living Worlds](docs/LIVING_WORLDS.md) · [Seasonal ecology](docs/ENVIRONMENT.md) · [Inheritance](docs/NATURAL_SELECTION.md) · [Study formats](docs/STUDIES.md) · [Rescue scenarios](docs/ECOSYSTEM_RESCUE.md)
 
-Start a generated habitat in **Living Worlds**, solve a rescue with a limited budget in **Challenges**, or use **Lab** to measure an open sandbox and repeat experiments. The model uses simplified local rules. Its results describe the simulated world and do not predict real ecosystems.
+## Try to break a result
 
-## Try a rescue
+Contributions are welcome. Try the food experiment with an alternating feeding order, or repeat the refuge experiment with fresh seeds and a different decision interval. Keep the original run as a control and report where the effect disappears. [How to contribute](CONTRIBUTING.md) · [Build and verify locally](docs/LOCAL_VERIFICATION.md)
 
-Choose **Try a challenge → Meadow refuge → Start challenge**. Click a grazer to inspect it. The green grass and flowers are scenery, and this meadow has no edible patches. Choose **Plant food** to see its price and target, then place a patch near creatures you want to feed. **Run** advances the world. Watch how much food the creatures eat and how many survive to the deadline.
-
-Use **Save attempt** to pause your visit and keep your progress in this browser. On return, choose the rescue by name under **Continue your rescue**. The Challenge shelf keeps saved results and lets you check a shared result or compare two approaches from the same start. Inside a personal world, **Create challenge from this world** starts an independent copy. [Rescue player and author guide](docs/ECOSYSTEM_RESCUE.md)
-
-## Explore your first world
-
-1. Choose **Meadow**, **Drylands** or **Wetlands**. The preview shows the actual founder population and food sites. **New seed** generates another layout. **Advanced seed** accepts an explicit seed, including zero.
-2. For a smaller starting community, open **Environment settings** and choose **Family grove**. Choose **Start this world**, then **Inspect a creature**. Type a name or choose **Suggest a name**, then **Bookmark creature**. Follow **Family ties** to a parent or child. For heritable hares, **Inspect family** opens the wider lineage.
-3. Watch **Seasonal conditions** as the ticks advance. During scarcity, a shaded quarter identifies the local dry spell. **Inspect local conditions** shows how the ground, season and event affect a plant's regrowth. Choose a tick in **World chronicle** to inspect the observation or locate its recorded position on the current map.
-4. Use **Edit habitat** to plant food, make a pond and crossing, or introduce a creature on clear ground. Resume to see food consumption, births and deaths since the edit. These are totals across the habitat. Compare separate runs to investigate why they changed. **Follow creature** keeps the selected individual in view. Lab retains the same population and selection.
-5. Pause, give the habitat a **World name** and choose **Save world**. On your next visit, choose its name under **Continue your world** to reopen it paused at the saved tick. No simulation runs while the app is closed. **Duplicate** makes an independent copy. **Export world** carries the live checkpoint, names, bookmarks and follow selection. **Export result** records measurements, the environmental schedule and the interventions for replay.
-
-The world chronicle keeps 128 recent facts, with up to 32 more per selected or bookmarked subject. Eight creature and four family bookmarks fit in a world. The origin-local library holds eight worlds and 48 MiB total, with a 16 MiB limit per portable world. A failed write leaves the live world unsaved and available to export. [Environmental model](docs/ENVIRONMENT.md) · [Chronicle and family records](docs/CREATURE_STORIES.md)
-
-Meadow has fertile patches, drylands has fewer and slower-regrowing food sites, and wetlands channels travel through shallow crossings. The hare, badger, fox and beetle silhouettes represent four simulated roles. In the beginner worlds, hares inherit individual behavioral parameters. Badgers, foxes and beetles use fixed policies. The offline optimizer can fit one shared set of forager parameters between runs. [Living Worlds field guide](docs/LIVING_WORLDS.md)
-
-## Reproduce a world
-
-This command runs the beginner wetlands recipe with seed zero for 900 fixed ticks.
-
-```sh
-npm run headless -- --biome wetlands --seed 0 --ticks 900 --output output/wetlands.json
-```
-
-Replay a downloaded result or the file above from its recorded initial conditions.
-
-```sh
-npm run headless -- --input output/wetlands.json --output output/wetlands-replayed.json
-```
-
-The seed identifies randomness within a recipe. Reproduction also requires its settings, generator and engine versions, command log and horizon. Reports replay from the beginning. A matching fingerprint alone cannot authenticate every supplied measurement.
-
-To continue a downloaded checkpoint directly, supply the number of additional ticks and a new output path.
-
-```sh
-npm run headless -- --checkpoint my-world.json --ticks 300 --output continued.json
-```
-
-## Ask a paired research question
-
-Open **Lab → Experiments → Paired study**. Choose **Use quick start** to run three matched cooperation seeds over 20 simulated seconds per condition, or **Use mutation example** for a longer single-seed demonstration. For a Living World, choose **Copy experiment draft on start** as the study source. Start the study, inspect a completed seed pair, then export the study JSON. **Verify saved measurements** recomputes completed evidence for comparison.
-
-```sh
-npm run natural-selection -- --biome meadow --seeds 42,43 --ticks 900 --output output/meadow-study.json --csv output/meadow-study.csv
-```
-
-Mutations, mortality, selection and drift can all change measured outcomes. Initial habitat access and a short observation window cannot establish long-term stability or beneficial adaptation. The model uses abstract energy units and simple local rules. [Paired studies and verification](docs/STUDIES.md)
-
-## Production build and reference
-
-```sh
-npm run build
-```
-
-```sh
-npm run serve
-```
-
-Open [the local production build](http://127.0.0.1:4173/). The compiled site and its module workers can also be served from static hosting.
-
-- [Simulation mechanics and metric definitions](docs/MECHANICS.md)
-- [Four reproducible experiments in artificial life](docs/experiments/README.md)
-- [Offline optimization and fitness](docs/EVOLUTION.md)
-- [Hereditary ecology and lineage observatory](docs/NATURAL_SELECTION.md)
-- [Local verification and Docker](docs/LOCAL_VERIFICATION.md)
-
-Released under the [MIT License](LICENSE). Copyright (c) 2026 KeelMatrix.
+[MIT license](LICENSE) · [Bundled software notices](public/THIRD_PARTY_NOTICES.txt)
