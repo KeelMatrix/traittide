@@ -2,6 +2,8 @@
 
 A small counterexample can be more useful here than another simulation mode. Start with a question, isolate a change and leave someone else a way to check it.
 
+For a suspected vulnerability, follow the [private reporting instructions](SECURITY.md) before sharing a reproduction.
+
 ## Three places to start
 
 - **Does feeding order explain the winners?** In the [one-plant experiment](scripts/discoveries/ration.ts), two policies occupy different ID ranges. Compare the existing policy-swap control with an experimental branch that alternates which end of the ID list feeds first. Keep movement, decision order, the initial positions and the total food budget fixed. Report survivors by ID and food consumed at both rates.

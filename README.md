@@ -58,10 +58,10 @@ These are exploratory results for specific configurations and horizons. A hundre
 - **Rewind or resume.** A [replay](src/experiments/ExperimentRunner.ts) starts from a versioned recipe and applies ordered, tick-stamped commands. A [checkpoint](src/engine/Checkpoint.ts) resumes mid-run, including cached actions and the random states for ecology, inheritance and climate.
 - **Check the measurements.** [Paired studies](src/experiments/Study.ts) match environments and founder genomes before changing mutation. [Verification](src/experiments/StudyVerification.ts) recomputes completed conditions and compares recorded fields. A matching state fingerprint alone cannot establish that the reported measurements are correct.
 
-[Mechanics and metrics](docs/MECHANICS.md) · [Living Worlds](docs/LIVING_WORLDS.md) · [Seasonal ecology](docs/ENVIRONMENT.md) · [Inheritance](docs/NATURAL_SELECTION.md) · [Study formats](docs/STUDIES.md) · [Rescue scenarios](docs/ECOSYSTEM_RESCUE.md)
+[Architecture and data flow](docs/ARCHITECTURE.md) · [Mechanics and metrics](docs/MECHANICS.md) · [Living Worlds](docs/LIVING_WORLDS.md) · [Seasonal ecology](docs/ENVIRONMENT.md) · [Inheritance](docs/NATURAL_SELECTION.md) · [Study formats](docs/STUDIES.md) · [Rescue scenarios](docs/ECOSYSTEM_RESCUE.md)
 
 ## Try to break a result
 
 Contributions are welcome. Try the food experiment with an alternating feeding order, or repeat the refuge experiment with fresh seeds and a different decision interval. Keep the original run as a control and report where the effect disappears. [How to contribute](CONTRIBUTING.md) · [Build and verify locally](docs/LOCAL_VERIFICATION.md)
 
-[MIT license](LICENSE) · [Bundled software notices](public/THIRD_PARTY_NOTICES.txt)
+[Security](SECURITY.md) · [Privacy](PRIVACY.md) · [MIT license](LICENSE) · [Bundled software notices](public/THIRD_PARTY_NOTICES.txt)
