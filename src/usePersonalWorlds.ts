@@ -38,7 +38,8 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
   }, []);
   const [cards, setCards] = useState<LibraryCard[]>([]);
   const [busy, setBusy] = useState(false);
-  const generation = useRef(0), listing = useRef(0), working = useRef(false);
+  const generation = useRef(0), listing = useRef(0);
+  const phase = useRef<'pending' | 'writing' | null>(null);
   const assign = useCallback((value: Active | null) => {
     owner.current = value;
     setActive(value);
@@ -49,9 +50,12 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     try { const next = await listWorlds(); if (request === listing.current) setCards(next); }
     catch (e) { if (request === listing.current) error((e as Error).message); }
   }, [error]);
-  const invalidate = useCallback(() => {
+  const invalidate = useCallback((replacingWorld = false) => {
+    // Navigation can cancel a read or capture. Once a transaction has started,
+    // the same live world still needs its committed revision after a tab switch.
+    if (!replacingWorld && phase.current === 'writing') return;
     generation.current++;
-    working.current = false;
+    phase.current = null;
     cancelWorldRestore();
     setBusy(false);
   }, []);
@@ -65,7 +69,7 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     };
   }, [refresh]);
   const fresh = useCallback((name?: string) => {
-    invalidate();
+    invalidate(true);
     const view = emptyWorldView();
     replaceView(view);
     assign(name ? { id: newWorldId(), name, stored: 0, savedRevision: null, savedView: view } : null);
@@ -78,16 +82,24 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     return window.confirm(`Replace “${previous.name}”? Unsaved changes to this world will be discarded.`);
   }, []);
   async function action(task: (owned: () => boolean) => Promise<void>, replace = false) {
+    if (phase.current === 'writing') return;
     if (replace) {
       if (!confirmReplacement()) return;
       invalidate();
-    } else if (working.current) return;
+    } else if (phase.current) return;
     const request = ++generation.current;
     const owned = () => generation.current === request;
-    working.current = true; setBusy(true); error(null); notice(null);
+    phase.current = 'pending'; setBusy(true); error(null); notice(null);
     try { await task(owned); }
     catch (e) { if (owned()) { error((e as Error).message); void refresh(); } }
-    finally { if (owned()) { working.current = false; setBusy(false); } }
+    finally { if (owned()) { phase.current = null; setBusy(false); } }
+  }
+  async function commit<T>(owned: () => boolean, write: Promise<T>, reconcile: (result: T) => void) {
+    phase.current = 'writing';
+    const result = await write;
+    if (owned()) reconcile(result);
+    // Even when a fresh world superseded this one, the library changed.
+    await refresh();
   }
   async function openCheckpoint(cp: WorldCheckpoint, identity: Active, owned: () => boolean) {
     if (!owned()) return;
@@ -107,11 +119,10 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       if (!owned()) return;
       const pending = { ...previous, name, savedRevision: null, savedView: capturedView, fallback: checkpoint };
       assign(pending);
-      const stored = await writeWorld(previous.id, name, previous.stored, checkpoint, capturedView);
-      if (!owned()) return;
-      assign({ ...pending, stored, savedRevision: revision, savedView: capturedView });
-      notice(`Saved “${name}” in My Worlds.`);
-      await refresh();
+      await commit(owned, writeWorld(previous.id, name, previous.stored, checkpoint, capturedView), stored => {
+        assign({ ...pending, stored, savedRevision: revision });
+        notice(`Saved “${name}” in My Worlds.`);
+      });
     });
   }
   const cardFor = (id: string) => {
@@ -136,11 +147,10 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     const id = newWorldId();
     await openCheckpoint(checkpoint, { id, name, stored: 0, savedRevision: null, savedView: view, fallback: checkpoint }, owned);
     if (!owned()) return;
-    const stored = await writeWorld(id, name, 0, checkpoint, view);
-    if (!owned()) return;
-    assign({ id, name, stored, savedRevision: 0, savedView: view, fallback: checkpoint });
-    notice(`Saved “${name}” in My Worlds.`);
-    await refresh();
+    await commit(owned, writeWorld(id, name, 0, checkpoint, view), stored => {
+      assign({ id, name, stored, savedRevision: 0, savedView: view, fallback: checkpoint });
+      notice(`Saved “${name}” in My Worlds.`);
+    });
   }
   async function duplicate(id: string) {
     await action(async owned => {
@@ -185,20 +195,18 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       const card = cardFor(id), entry = await readWorld(id);
       if (!owned()) return;
       name = worldName(name);
-      const stored = await writeWorld(id, name, card.revision, entry.checkpoint, entry.view);
-      if (!owned()) return;
-      if (owner.current?.id === id && owner.current.stored === card.revision) assign({ ...owner.current, name, stored });
-      await refresh();
+      await commit(owned, writeWorld(id, name, card.revision, entry.checkpoint, entry.view), stored => {
+        if (owner.current?.id === id && owner.current.stored === card.revision) assign({ ...owner.current, name, stored });
+      });
     });
   }
   async function remove(id: string) {
     const card = cardFor(id);
     if (!window.confirm(`Delete “${card.name}” from My Worlds? Export a copy first if you want to keep it.`)) return;
     await action(async owned => {
-      await deleteWorld(card);
-      if (!owned()) return;
-      if (owner.current?.id === id) assign({ ...owner.current, id: newWorldId(), stored: 0, savedRevision: null });
-      await refresh();
+      await commit(owned, deleteWorld(card), () => {
+        if (owner.current?.id === id) assign({ ...owner.current, id: newWorldId(), stored: 0, savedRevision: null });
+      });
     });
   }
   // Undo can retire the allocator IDs of a paused introduction. Forget references

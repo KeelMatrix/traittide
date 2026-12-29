@@ -69,6 +69,58 @@ test('world storage quota abort after a successful put rolls back and can be ret
   expect(errors).toEqual([]);
 });
 
+async function holdSaveCompletion(page: Page) {
+  await page.evaluate(() => {
+    // Let IndexedDB commit, but deliver completion to the app after navigation.
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(value, key) {
+      if (this.name === 'worlds') {
+        IDBObjectStore.prototype.put = original;
+        const tx = this.transaction, complete = tx.oncomplete!;
+        tx.oncomplete = event => {
+          Object.assign(window, { finishSave: () => complete.call(tx, event) });
+        };
+      }
+      return original.call(this, value, key);
+    };
+  });
+  await button(page, 'Save world').click();
+  await page.waitForFunction(() => 'finishSave' in window);
+  return () => page.evaluate(() => (window as unknown as { finishSave(): void }).finishSave());
+}
+
+test('world storage retains the committed revision across a trip to Lab during save', async ({ page }) => {
+  await startPaused(page, 'Shared worker');
+  const finishSave = await holdSaveCompletion(page);
+  await button(page, 'Lab').click();
+  await finishSave();
+  await button(page, 'Living Worlds').click();
+  await expect(page.getByText('Saved in this browser', { exact: true })).toBeVisible();
+  await button(page, 'Single step').click();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+  await button(page, 'Save world').click();
+  await showLibrary(page);
+  const card = page.getByRole('region', { name: 'Shared worker' });
+  await card.getByText('Save details', { exact: true }).click();
+  await expect(card).toContainText('revision 2');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('world storage updates only the library after a restart during save', async ({ page }) => {
+  await startPaused(page, 'Previous habitat');
+  const finishSave = await holdSaveCompletion(page);
+  await button(page, 'Lab').click();
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Restart experiment').click();
+  await button(page, 'Living Worlds').click();
+  await expect(page.getByLabel('World name', { exact: true })).not.toHaveValue('Previous habitat');
+  await finishSave();
+  await showLibrary(page);
+  await expect(page.getByRole('region', { name: 'Previous habitat' })).toBeVisible();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('World name', { exact: true })).not.toHaveValue('Previous habitat');
+});
+
 test('world storage conflict between two tabs preserves the newest save and permits explicit recovery', async ({ page, context }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await startPaused(page, 'Shared marsh');
