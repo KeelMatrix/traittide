@@ -24,6 +24,7 @@ function LibraryCard({ card, library }: { card: WorldCard; library: MyWorldsProp
     <div className="lw-card-heading"><h3>{card.name}</h3><small>{card.corrupt ? 'Unreadable' : active && library.dirty ? 'Active · unsaved changes' : active ? 'Active · saved' : 'Saved'}</small></div>
     {card.corrupt ? <p>{card.issue ?? 'This entry could not be validated.'} You can delete it to reclaim its space.</p> :
       <p>{card.biome ? BIOME_NAMES[card.biome] : 'Lab ecosystem'} · {card.population.toLocaleString()} creatures · {card.phase === 'constant' ? 'steady conditions' : card.phase}</p>}
+    {card.memory && <p className="lw-memory">{card.memory}</p>}
     {!card.corrupt && <details className="lw-world-details"><summary>Save details</summary>Saved tick {card.tick.toLocaleString()} · revision {card.revision}</details>}
     {renaming ? <form className="lw-card-confirm" onSubmit={event => {
       event.preventDefault();

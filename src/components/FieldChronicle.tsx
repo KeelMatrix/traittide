@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { BookOpen, MapPin } from 'lucide-react';
 import { narrateFact, storyForCreature, storyForFamily, TRACK_FACT_LIMIT, WORLD_FACT_LIMIT, type StoryFact } from '../analytics/Chronicle';
 import type { SimulationSnapshot, Vec2 } from '../engine/types';
+import type { WorldJournal } from '../experiments/personalWorld';
+import { creatureName, familyName, storyLine } from './storyText';
 
 export interface RecordedPlace extends Vec2 { tick: number; factId: number }
 
@@ -16,12 +18,13 @@ export function ObservationGuide() {
 }
 
 interface Props {
+  journal: WorldJournal;
   snapshot: SimulationSnapshot; creatureId: number | null; familyId: number | null;
   onInspect(id: number): void; onFamily(id: number): void; onPlace(place: RecordedPlace): void;
 }
 const PAGE_SIZE = 5;
 
-export function FieldChronicle({ snapshot, creatureId, familyId, onInspect, onFamily, onPlace }: Props) {
+export function FieldChronicle({ snapshot, creatureId, familyId, journal, onInspect, onFamily, onPlace }: Props) {
   const [subject, setSubject] = useState<'world' | 'creature' | 'family'>('world');
   const [page, setPage] = useState(0);
   const [active, setActive] = useState<number | null>(null);
@@ -39,11 +42,11 @@ export function FieldChronicle({ snapshot, creatureId, familyId, onInspect, onFa
   return <section className="lw-chronicle" aria-label="World chronicle">
     <div className="lw-chronicle-heading"><div><span className="lw-overline"><BookOpen size={13}/> Field journal</span><h2>World chronicle</h2></div>
       <label>Chronicle subject<select value={kind} onChange={e => { setSubject(e.target.value as typeof subject); setPage(0); setActive(null); }}>
-        <option value="world">Whole world</option>{creatureId !== null && <option value="creature">Creature #{creatureId}</option>}
-        {familyId !== null && <option value="family">Family #{familyId}</option>}</select></label>
+        <option value="world">Whole world</option>{creatureId !== null && <option value="creature">{creatureName(journal, creatureId)}</option>}
+        {familyId !== null && <option value="family">{familyName(journal, familyId)}</option>}</select></label>
     </div>
-    <ol className="lw-facts">{visible.map(f => <li key={f.id}><button aria-pressed={f.id === active} onClick={() => setActive(f.id)}>
-      <span>Tick {f.tick}</span> {narrateFact(f)}</button></li>)}</ol>
+    <ol className="lw-facts">{visible.map(f => <li key={f.id} data-kind={f.kind}><button aria-pressed={f.id === active} onClick={() => setActive(f.id)}>
+      <span>Tick {f.tick}</span> {storyLine(f, journal)}</button></li>)}</ol>
     {facts.length === 0 && <p>No retained events for this subject.</p>}
     {pages > 1 && <div className="lw-pages"><button className="lw-link" disabled={current === 0} onClick={() => setPage(current - 1)}>Newer</button>
       <span>{current + 1} / {pages}</span><button className="lw-link" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Older</button></div>}

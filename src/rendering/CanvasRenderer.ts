@@ -9,6 +9,7 @@ export interface RenderOptions {
   perception: boolean;
   grid: boolean;
   labels: boolean;
+  names?: readonly { id: number; name: string }[];
   selectedId: number | null;
   highlightedLineageId?: number | null;
   follow: boolean;
@@ -196,6 +197,7 @@ export class CanvasRenderer {
       ctx.strokeStyle = '#704338'; ctx.lineWidth = 2 / camera.zoom; ctx.stroke();
     }
     if (options.labels) this.drawLabels(snapshot);
+    if (options.names?.length) this.drawNames(snapshot, options.names);
     if (options.brush && options.terrain) {
       const { cols, rows } = options.terrain;
       const cw = width / cols, ch = height / rows;
@@ -460,6 +462,34 @@ export class CanvasRenderer {
       }
       ctx.fillText(`#${agent.id}`, agent.x, agent.y - 12 / camera.zoom);
     }
+  }
+
+  private drawNames(snapshot: SimulationSnapshot, names: NonNullable<RenderOptions['names']>) {
+    const { ctx, camera } = this;
+    const { width, height } = snapshot.config.world;
+    ctx.save();
+    ctx.scale(1 / camera.zoom, 1 / camera.zoom);
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const left = Math.max(0, this.left) * camera.zoom, right = Math.min(width, this.right) * camera.zoom;
+    if (right - left >= 56) for (const { id, name } of names) {
+      const a = snapshot.agents.find(member => member.id === id);
+      if (!a || !name || !this.visible(a.x, a.y, 0)) continue;
+      const w = Math.min(145, right - left - 4, ctx.measureText(name).width + 16);
+      const x = Math.min(right - w / 2 - 2, Math.max(left + w / 2 + 2, a.x * camera.zoom));
+      const offset = 16 + 11 * camera.zoom;
+      const y = a.y * camera.zoom;
+      const above = y - offset >= Math.max(0, this.top) * camera.zoom + 12;
+      const center = Math.min(Math.min(height, this.bottom) * camera.zoom - 12, y + (above ? -offset : offset + 7));
+      ctx.fillStyle = '#203b30';
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, center - 11, w, 22, 7);
+      ctx.fill();
+      ctx.fillStyle = '#fff8de';
+      ctx.fillText(name, x, center, w - 10);
+    }
+    ctx.restore();
   }
 
   private drawBoundaryMarks(width: number, height: number): void {

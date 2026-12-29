@@ -1,13 +1,16 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ChevronDown, Compass, Dices, Download, Droplets, LocateFixed, Map, Mountain, Paintbrush, Pause, Play, RotateCcw, Save, SkipForward, Sprout, Waves } from 'lucide-react';
 import { BIOMES, type Biome, type GeneratedTerrain } from '../engine/Terrain';
 import { SPECIES, type Agent, type Behavior, type ExperimentConfig, type SimulationSnapshot, type Species } from '../engine/types';
 import { BIOME_NAMES } from '../experiments/livingWorld';
-import type { WorldJournal } from '../experiments/personalWorld';
+import type { WorldJournal, WorldView } from '../experiments/personalWorld';
+import type { WorldCheckpoint } from '../engine/Checkpoint';
+import { HollowCover, HollowVisit } from './HollowVisit';
 import { storyForCreature } from '../analytics/Chronicle';
 import { flankMark } from '../rendering/CreatureArt';
 import { SeasonalConditions } from './SeasonalConditions';
-import { BookmarkControl, Bookmarks, FamilyRecord } from './CreatureStories';
+import { BookmarkControl, Bookmarks, FamilyRecord, LifeStory } from './CreatureStories';
+import { creatureName, storyLine } from './storyText';
 import { FieldChronicle, ObservationGuide, type RecordedPlace } from './FieldChronicle';
 import { freshWorldSeed, type useWorldPreview } from '../useWorldPreview';
 import { send } from '../store';
@@ -15,9 +18,14 @@ import type { WorkerStatus } from '../workers/protocol';
 import { SimulationViewport } from './SimulationViewport';
 import { CreaturePortrait, WorldPortrait } from './WorldPortrait';
 import { HabitatCreator, LocalObservation, useHabitatEditor } from './HabitatCreator';
+import { InterventionNote } from './InterventionNote';
 import '../living.css';
+import './hollow.css';
+import './fieldNotes.css';
 import { ContinueWorlds } from './ContinueWorlds';
 import type { LibraryCard } from '../experiments/worldLibrary';
+
+const PipMystery = lazy(() => import('./PipMystery'));
 
 const habitats = {
   meadow: { caption: 'Fertile grassland', description: 'Food grows in clusters across connected grassland. Fertile patches refill faster.' },
@@ -77,6 +85,7 @@ function FieldGuide({ heritable = true }: { heritable?: boolean }) {
 type Preview = ReturnType<typeof useWorldPreview>;
 interface SelectionProps {
   preview: Preview;
+  onAdopt(checkpoint: WorldCheckpoint, view: WorldView): void;
   onStart(config: ExperimentConfig): void;
   onChallenge?(id?: string): void;
   worlds: LibraryCard[];
@@ -88,7 +97,8 @@ interface SelectionProps {
   onReturn?: () => void;
   library: ReactNode;
 }
-export function WorldSelection({ preview, onStart, hasActive, onReturn, onChallenge, library, worlds, onContinue, opening, focusRescue, afterFocus }: SelectionProps) {
+export function WorldSelection({ preview, onStart, onAdopt, hasActive, onReturn, onChallenge, library, worlds, onContinue, opening, focusRescue, afterFocus }: SelectionProps) {
+  const [visiting, setVisiting] = useState<'story' | 'case' | null>(null);
   const { selection: { biome, seed, mode, community }, select, cancel, outcome } = preview;
   const [seedText, setSeedText] = useState(String(seed));
   const [seedError, setSeedError] = useState('');
@@ -96,7 +106,7 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
   const startButton = useRef<HTMLButtonElement>(null);
   const restoreAfterRetry = useRef(false);
   useEffect(() => {
-    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+    if (document.activeElement === document.body && (hasActive || worlds.length)) heading.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     if (outcome.kind === 'ready' && restoreAfterRetry.current) {
@@ -118,12 +128,20 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
     change(biome, Number(trimmed));
   }
   const ready = outcome.kind === 'ready' ? outcome.data : null;
-  return <main className="lw-page">
-    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Follow a creature, shape its habitat and save your world here.</p></div>
+  if (visiting) {
+    const Visit = visiting === 'case' ? PipMystery : HollowVisit;
+    return <Visit busy={opening} onAdopt={onAdopt} onExit={() => {
+      setVisiting(null);
+      requestAnimationFrame(() => document.getElementById(visiting === 'case' ? 'investigate-pip' : 'meet-clover')?.focus());
+    }}/>;
+  }
+  return <main className="lw-page lw-home">
+    <ContinueWorlds worlds={worlds} onWorld={onContinue} onRescue={onChallenge} busy={opening} focusRescue={focusRescue} afterFocus={afterFocus}/>
+    <HollowCover busy={opening} onOpen={() => setVisiting('story')} onCase={() => setVisiting('case')} compact={hasActive || worlds.some(w => !w.corrupt)}/>
+    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Explore freely. Follow a family, reshape the land or open Lab to study this world.</p></div>
       <button id="lw-try-challenge" className="lw-secondary" data-challenge-entry disabled={!onChallenge} onClick={() => onChallenge?.()}><Sprout size={16}/> Try a challenge</button>
       {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
     </div>
-    <ContinueWorlds worlds={worlds} onWorld={onContinue} onRescue={onChallenge} busy={opening} focusRescue={focusRescue} afterFocus={afterFocus}/>
     {library}
     <div className="lw-layout">
       <section className="lw-map-card" aria-label="World preview">
@@ -165,9 +183,9 @@ export function WorldSelection({ preview, onStart, hasActive, onReturn, onChalle
   </main>;
 }
 
-function SelectedCreature({ agent, snapshot, journal, onJournalChange, onFamily, selectedId, follow, onFollow, onInspect, onNext, population, editing }:
+function SelectedCreature({ agent, snapshot, journal, onJournalChange, onFamily, selectedId, follow, onFollow, onInspect, onRelative, onNext, population, editing }:
   { agent?: Agent; snapshot: SimulationSnapshot; journal: WorldJournal; onJournalChange(value: WorldJournal): void; onFamily(id: number): void;
-    selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; onNext(): void; population: number; editing?: boolean }) {
+    selectedId: number | null; follow: boolean; onFollow(): void; onInspect(): void; onRelative(id: number): void; onNext(): void; population: number; editing?: boolean }) {
   const entry = agent && inhabitants[agent.species];
   const retained = selectedId !== null && snapshot.chronicle ? storyForCreature(snapshot.chronicle, selectedId) : [];
   const death = retained.find(f => f.kind === 'death' && f.agentId === selectedId);
@@ -187,18 +205,23 @@ function SelectedCreature({ agent, snapshot, journal, onJournalChange, onFamily,
     <span className="lw-overline"><Compass size={14}/> Field notes</span>
     <h2 id="lw-observer-heading">{selectedId === null ? 'Creature observer' : (name || entry?.name || 'Creature') + ' #' + selectedId}</h2>
     {agent && entry ? <>
-      <div className="lw-animal"><CreaturePortrait species={agent.species} id={agent.id}/><span>{entry.role}<small>Generation {agent.generation}</small>
+      <div className="lw-animal"><CreaturePortrait species={agent.species} id={agent.id}/><span>{entry.name} · {entry.role}<small>Generation {agent.generation}</small>
         {mark && <small>{mark.count} {mark.name} flank {mark.count === 1 ? 'spot' : 'spots'} · cosmetic</small>}</span></div>
       <p className="lw-behavior">{activities[agent.behavior]}</p>
-      <dl className="lw-vitals"><div><dt>Energy</dt><dd>{Math.round(agent.energy)} / {Math.round(agent.traits.maxEnergy)}</dd></div><div><dt>Nearby food sites</dt><dd>{agent.perceived.food}</dd></div>
-      {agent.parentId !== null && <div><dt>Parent</dt><dd>#{agent.parentId}</dd></div>}</dl>
-      <p>{agent.controller === 'heritable-forager' ? 'This forager inherits eight behavioral parameters. Offspring can inherit changes.' : agent.controller === 'evolved-forager' ? 'This forager uses a shared set of fixed behavioral parameters, which can be optimized offline in Lab.' : 'This creature follows a fixed rule-based policy.'}</p>
+      <dl className="lw-vitals"><div><dt>Energy</dt><dd>{Math.ceil(agent.energy)} / {Math.round(agent.traits.maxEnergy)}</dd></div><div><dt>Nearby food sites</dt><dd>{agent.perceived.food}</dd></div>
+      </dl>
+      {agent.energy < .25 * agent.traits.maxEnergy && <p className="lw-hungry">Low energy. Try planting food nearby in Edit habitat.</p>}
       <button ref={followButton} className="lw-secondary" aria-pressed={follow} disabled={editing} onClick={onFollow}><LocateFixed size={15}/>{follow ? 'Stop following' : 'Follow creature'}</button>
       {population > 1 && <button className="lw-link lw-next" onClick={onNext}>Next creature <ArrowRight size={13}/></button>}
-    </> : <><p>{selectedId !== null ? death?.kind === 'death' ? 'Died of ' + death.cause + ' at tick ' + death.tick + '.' : 'This creature is no longer living. Its death details are unavailable.' : population === 0 ? 'No living creatures remain in this world.' : 'Select a creature on the map to see its current behavior, energy and family.'}</p>
+    </> : <>{death?.kind === 'death' && <div className="lw-animal"><CreaturePortrait species={death.species} id={death.agentId}/>
+      <span>{inhabitants[death.species].name}<small>Generation {death.generation}</small></span></div>}
+      <p>{selectedId !== null ? death?.kind === 'death' ? 'Died of ' + death.cause + ' at tick ' + death.tick + '.' : 'This creature is no longer living. Its death details are unavailable.' : population === 0 ? 'No living creatures remain in this world.' : 'Pick a creature on the map or choose Inspect a creature. Give it a name and watch how it finds food.'}</p>
       {selectedId !== null && population > 0 && <button className="lw-secondary" onClick={() => { focusAfterInspect.current = true; onInspect(); }}><LocateFixed size={15}/> Choose a living creature</button>}</>}
-    {selectedId !== null && <BookmarkControl id={selectedId} subject="creature" journal={journal} onJournalChange={onJournalChange}/>}
+    {selectedId !== null && <LifeStory id={selectedId} facts={retained} snapshot={snapshot} journal={journal} onInspect={onRelative}/>}
     {lineage != null && <button className="lw-link lw-family-link" onClick={() => onFamily(lineage)}>Inspect family <ArrowRight size={14}/></button>}
+    {selectedId !== null && <BookmarkControl id={selectedId} seed={snapshot.config.seed} subject="creature" journal={journal} onJournalChange={onJournalChange}/>}
+    {agent && <details className="lw-retention"><summary>How behavior works</summary>
+      <p>{agent.controller === 'heritable-forager' ? 'This hare inherited eight behavioral parameters. Offspring can inherit changes.' : agent.controller === 'evolved-forager' ? 'This hare uses a shared set of fixed behavioral parameters, which can be optimized offline in Lab.' : 'This creature follows a fixed rule-based policy.'}</p></details>}
   </section>;
 }
 
@@ -246,12 +269,15 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
   }, [status.editing]);
   useEffect(() => {
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }, [terrain.id]);
   const selected = snapshot.agents.find(agent => agent.id === selectedId);
+  const name = journal.creatures.find(row => row.id === selectedId)?.name;
+  const milestone = snapshot.chronicle?.recent.filter(f => f.kind === 'birth' || f.kind === 'death' || f.kind === 'survival').at(-1);
   const eventNames = { feeding: 'ate food', hunting: 'attacked prey', sharing: 'shared energy', birth: 'was born', death: 'died' };
   const latestEvent = snapshot.events?.filter(event => event.agentId === selectedId).at(-1);
   return <main className="lw-page lw-live">
-    <div className="lw-intro"><div><span className="lw-overline">Living Worlds <span aria-hidden="true">/</span> {BIOME_NAMES[terrain.biome]}</span><h1 tabIndex={-1} ref={heading}>{worldName || BIOME_NAMES[terrain.biome]}</h1>
+    <div className="lw-intro"><div><button className="lw-overline lw-back" aria-label="Choose another world" onClick={onChoose}><Map size={14}/> Living Worlds <span aria-hidden="true">/</span> {BIOME_NAMES[terrain.biome]}</button><h1 tabIndex={-1} ref={heading}>{worldName || BIOME_NAMES[terrain.biome]}</h1>
       <p>{metrics.population} living creatures · {snapshot.environment.phase === 'constant' ? 'Steady conditions' : snapshot.environment.phase}</p></div>
     <form className="lw-save-world" aria-label="Save your world" onSubmit={event => { event.preventDefault(); if (draftName.trim()) onSave(draftName.trim()); }}>
       <label>World name<input maxLength={80} required disabled={saving} value={draftName} onChange={event => onNameChange(event.target.value)}/></label>
@@ -260,47 +286,45 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
       <span role="status">{dirty ? 'Unsaved changes' : 'Saved in this browser'}</span>
     </form>
     </div>
-    <div className="lw-world-nav">{library}
-      <button className="lw-link" onClick={onChoose}><Map size={15}/> Choose another world</button>
-      {onAuthorChallenge && <button className="lw-link create-challenge-link" data-challenge-entry onClick={onAuthorChallenge}>Create challenge from this world <ArrowRight size={14}/></button>}
-    </div>
     <div className="lw-layout"><section className="lw-map-card lw-live-map" ref={map} tabIndex={-1} aria-label="Living habitat">
-      <div className="lw-map-toolbar"><button ref={editButton} className="lw-secondary" disabled={editor.busy} aria-pressed={!!status.editing} onClick={status.editing ? editor.leave : editor.enter}>
-        <Paintbrush size={15}/>{status.editing ? 'Done editing' : 'Edit habitat'}</button>
-        {!status.editing && <button className="lw-secondary" aria-controls="living-creature-notes" disabled={selectedId === null && !metrics.population}
-          onClick={selectedId === null ? firstCreature : () => observer.current?.focus()}><LocateFixed size={15}/>{selectedId === null ? 'Inspect a creature' : 'Creature notes'}</button>}
-        {status.editing && <span>Editing at tick {snapshot.tick}</span>}
-      </div>
-      <SimulationViewport selectedId={selectedId} highlightedLineageId={selectedFamilyId} onSelect={onSelect} follow={follow} onFollow={onFollow} editor={editor.map} recordedPlace={place}/>
-      {place && <div className="lw-place"><span>Recorded location · tick {place.tick}. The map shows the current world.</span>
-        <button className="lw-link" onClick={() => setPlace(null)}>Clear marker</button></div>}
       <div className="lw-transport">
         <button className="lw-play" disabled={editor.busy} aria-label={status.paused ? 'Resume simulation' : 'Pause simulation'} onClick={() => send({ type: 'pause', paused: !status.paused })}>
           {status.paused ? <Play size={16}/> : <Pause size={16}/>} {status.paused ? 'Resume' : 'Pause'}</button>
         <button className="lw-secondary" disabled={editor.busy} aria-label="Single step" onClick={() => send({ type: 'step' })}><SkipForward size={16}/> Step</button>
         <label>Speed <select aria-label="Playback speed" value={status.speed} onChange={event => send({ type: 'speed', speed: Number(event.target.value) })}>
           {[0.25, 0.5, 1, 2, 5, 10].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</select></label>
-        <span className="lw-clock"><b>{status.paused ? 'Paused' : 'Running'}</b> · Tick <span data-testid="tick">{snapshot.tick}</span></span>
-      </div><SeasonalConditions snapshot={snapshot} terrain={terrain} creature={selected}/><HabitatKey terrain={terrain} hasRocks={snapshot.obstacles.length > 0}/>
+        <span className="lw-clock"><b>{status.paused ? 'Paused' : 'Running'} · </b>Tick <span data-testid="tick">{snapshot.tick}</span></span>
+        <button ref={editButton} className="lw-secondary" disabled={editor.busy} aria-pressed={!!status.editing} onClick={status.editing ? editor.leave : editor.enter}>
+          <Paintbrush size={15}/>{status.editing ? 'Done editing' : 'Edit habitat'}</button>
+        {!status.editing && <button className="lw-secondary" aria-controls="living-creature-notes" disabled={selectedId === null && !metrics.population}
+          onClick={selectedId === null ? firstCreature : () => observer.current?.focus()}><LocateFixed size={15}/>{selectedId === null ? 'Inspect a creature' : 'Creature notes'}</button>}
+      </div>
+      <SimulationViewport selectedId={selectedId} selectedName={name} highlightedLineageId={selectedFamilyId} onSelect={onSelect} follow={follow} onFollow={onFollow} editor={editor.map} recordedPlace={place}/>
+      {place && <div className="lw-place"><span>Recorded location · tick {place.tick}. The map shows the current world.</span>
+        <button className="lw-link" onClick={() => setPlace(null)}>Clear marker</button></div>}
+      <InterventionNote snapshot={snapshot}/>
+      <SeasonalConditions snapshot={snapshot} terrain={terrain} creature={selected}/><HabitatKey terrain={terrain} hasRocks={snapshot.obstacles.length > 0}/>
       {editor.cursor !== null && <LocalObservation cell={editor.cursor} terrain={terrain} snapshot={snapshot}/>}
-      <ObservationGuide/>
-      <FieldChronicle snapshot={snapshot} creatureId={selectedId} familyId={selectedFamilyId} onInspect={inspectCreature} onFamily={inspectFamily}
-        onPlace={point => { onFollow(false); setPlace(point); map.current?.focus(); }}/>
     </section>
     <aside className="lw-observations">
       {status.editing && <HabitatCreator editor={editor} status={status} snapshot={snapshot}/>}
       {editor.feedback && (status.editing || editor.feedback.error) && <p className={editor.feedback.error ? 'lw-edit-error' : 'lw-edit-feedback'} role={editor.feedback.error ? 'alert' : 'status'}>{editor.feedback.text}</p>}
-      <Bookmarks journal={journal} onSelect={inspectCreature} onSelectFamily={inspectFamily}/>
+      <Bookmarks journal={journal} agents={snapshot.agents} selectedId={selectedId} onSelect={inspectCreature} onSelectFamily={inspectFamily}/>
       <div ref={observer} id="living-creature-notes" tabIndex={-1}>{(!status.editing || editor.mode === 'inspect') && <SelectedCreature agent={selected} snapshot={snapshot} journal={journal} onJournalChange={onJournalChange} onFamily={inspectFamily} selectedId={selectedId} population={metrics.population} follow={follow} editing={status.editing} onFollow={() => onFollow(!follow)}
         onNext={() => {
           const index = snapshot.agents.findIndex(agent => agent.id === selectedId);
           const next = snapshot.agents[(index + 1) % snapshot.agents.length];
           if (next) onSelect(next.id);
         }}
-        onInspect={firstCreature}/>}</div>
+        onRelative={inspectCreature} onInspect={firstCreature}/>}</div>
+      {selectedId === null && milestone && !status.editing && <div className="lw-news"><span className="lw-overline">Latest milestone · Tick {milestone.tick}</span>
+        <button className="lw-link" onClick={() => {
+          if ('agentId' in milestone) inspectCreature(milestone.agentId);
+          else if (milestone.kind === 'survival') inspectFamily(milestone.lineageId);
+        }}>{storyLine(milestone, journal)} <ArrowRight size={14}/></button></div>}
       <div ref={family} tabIndex={-1}>{selectedFamilyId !== null && <FamilyRecord key={selectedFamilyId} id={selectedFamilyId} snapshot={snapshot}
         selectedId={selectedId} journal={journal} onJournalChange={onJournalChange} onInspect={inspectCreature} onClose={() => onSelectFamily(null)}/>}</div>
-      {latestEvent && <p className="lw-event">At tick {latestEvent.tick}, creature #{latestEvent.agentId} {eventNames[latestEvent.kind]}.</p>}
+      {latestEvent && <p className="lw-event">Tick {latestEvent.tick} · {creatureName(journal, latestEvent.agentId)} {eventNames[latestEvent.kind]}.</p>}
       <section className="lw-census"><h2>World census</h2><dl className="lw-vitals">
       <div><dt>Living creatures</dt><dd>{metrics.population}</dd></div><div><dt>Births</dt><dd>{metrics.births}</dd></div><div><dt>Deaths</dt><dd>{metrics.deaths}</dd></div>
       <div><dt>Food sites</dt><dd>{snapshot.food.length}</dd></div>
@@ -308,8 +332,16 @@ export function LivingWorld({ snapshot, terrain, status, selectedId, onSelect, f
       </dl></section>
       <details className="lw-world-details"><summary>World details</summary>Seed {snapshot.config.seed} · Habitat ID <code data-testid="world-id">{terrain.id}</code></details>
       <div className="lw-world-actions"><button className="lw-link" onClick={onRestart}><RotateCcw size={14}/>Restart this world</button><button className="lw-link" onClick={onExport}><Download size={14}/>Export result</button></div>
-    </aside></div>
+    </aside>
+    <div className="lw-log">
+      <ObservationGuide/>
+      <FieldChronicle journal={journal} snapshot={snapshot} creatureId={selectedId} familyId={selectedFamilyId} onInspect={inspectCreature} onFamily={inspectFamily}
+        onPlace={point => { onFollow(false); setPlace(point); map.current?.focus(); }}/>
+    </div></div>
 
+    <div className="lw-world-nav">{library}
+      {onAuthorChallenge && <button className="lw-link create-challenge-link" data-challenge-entry onClick={onAuthorChallenge}>Create challenge from this world <ArrowRight size={14}/></button>}
+    </div>
     <FieldGuide heritable={snapshot.config.controllers.forager.id === 'heritable-forager'}/>
   </main>;
 }

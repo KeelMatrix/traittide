@@ -3,6 +3,7 @@ import type { Biome } from '../engine/Terrain';
 import { MAX_CHECKPOINT_BYTES, type WorldCheckpoint } from '../engine/Checkpoint';
 
 import { parsePersonalWorld, personalWorld, worldName, type WorldView } from './personalWorld';
+import { storyForCreature } from '../analytics/Chronicle';
 
 export const WORLD_LIMIT = 8;
 export const LIBRARY_BYTES = 48 * 1024 * 1024;
@@ -13,7 +14,30 @@ interface Entry { id: string; name: string; revision: number; json: string }
 export interface LibraryEntry { id: string; name: string; revision: number; checkpoint: WorldCheckpoint; view: WorldView }
 export interface LibraryCard {
   id: string; name: string; revision: number; biome: Biome | null; tick: number; population: number; corrupt?: boolean; issue?: string;
-  phase?: string; bookmark?: string;
+  phase?: string; memory?: string;
+}
+/** A note about the suspended checkpoint. No elapsed time or new events are implied. */
+export function returnNote({ agents, chronicle, environment, tick }: WorldCheckpoint, view: WorldView) {
+  const creature = view.journal.creatures.find(c => c.id === view.selectedId);
+  const family = view.journal.families.find(f => f.id === view.selectedFamilyId);
+  const remembered = creature ?? (!family ? view.journal.creatures[0] : undefined);
+  const row = family ?? view.journal.families[0];
+  const next = environment.phase === 'growth' ? 'scarcity' : environment.phase === 'scarcity' ? 'recovery' : 'growth';
+  const coming = environment.nextPhaseTick === null ? '' : ' · ' + (environment.nextPhaseTick - tick) + ' ticks to ' + next;
+  if (remembered) {
+    const label = remembered.name || 'Creature #' + remembered.id;
+    const alive = agents.find(a => a.id === remembered.id);
+    if (alive) return label + ' · ' + Math.ceil(alive.energy) + ' energy' + coming;
+    const death = chronicle && storyForCreature(chronicle, remembered.id).find(f => f.kind === 'death' && f.agentId === remembered.id);
+    if (death?.kind === 'death') {
+      const living = death.lineageId === null ? 0 : agents.filter(a => a.lineageId === death.lineageId).length;
+      return label + ' died of ' + death.cause + (living ? ' · ' + living + ' still in the family' : '');
+    }
+    return label + ' is no longer living';
+  }
+  if (row) return (row.name ? row.name + ' family' : 'Family #' + row.id) + ' · ' +
+    agents.filter(a => a.lineageId === row.id).length + ' living' + coming;
+  return 'Paused at tick ' + tick + coming;
 }
 const byteSize = (value: string) => new TextEncoder().encode(value).byteLength;
 function decode(entry: Entry): LibraryEntry {
@@ -35,10 +59,8 @@ export function listWorlds(): Promise<LibraryCard[]> {
       const row = cursor.value;
       try {
         const { id, name, revision, checkpoint, view } = decode(row);
-        const selected = view.journal.creatures.find(item => item.id === view.selectedId)
-          ?? view.journal.families.find(item => item.id === view.selectedFamilyId);
         cards.push({ id, name, revision, biome: checkpoint.terrain!.biome, tick: checkpoint.tick,
-          population: checkpoint.agents.length, phase: checkpoint.environment.phase, bookmark: selected?.name });
+          population: checkpoint.agents.length, phase: checkpoint.environment.phase, memory: returnNote(checkpoint, view) });
       } catch (err) {
         cards.push({ id: String(cursor.primaryKey), name: typeof row?.name === 'string' ? row.name.slice(0, 80) : 'Damaged world',
           revision: Number.isSafeInteger(row?.revision) ? row.revision : -1, biome: null, tick: 0, population: 0, corrupt: true, issue: err instanceof Error ? err.message : 'Unreadable world.' });

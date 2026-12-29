@@ -2,6 +2,20 @@
 
 A story entry describes an observation made by the simulation at a particular tick. Select a creature on the map or choose **Inspect a creature** in Living Worlds. Save the world after naming or bookmarking it. The saved world keeps personal names, family bookmarks and the selected subject separately from the ecological measurements. Restoring that world opens it paused.
 
+**Suggest a name** fills the editable name field. Choose it again for another suggestion. The suggestions use the seed and creature ID without advancing either simulation random stream. **Bookmark creature** or **Save creature name** applies the name to the map selection, family links and journal. Removing a bookmark releases that name. Numeric IDs in the detailed evidence remain unchanged.
+
+**Family ties** connects a parent and known children, including creatures with fixed behavior. Select a relative to read their record. The short list of life highlights includes first meals, births, deaths and recorded family milestones. Open the chronicle for the retained details. A saved world's return note describes the last saved moment. Time away adds no events.
+
+## Clover Hollow
+
+**Investigate Pip** opens [The Eighth Animal](THE_EIGHTH_ANIMAL.md). This mystery and the shorter **Meet Clover & Bramble** story share the same starting meadow. They offer different choices during the dry spell.
+
+The guided story uses a small seasonal meadow with seed 31. The engine runs 120 ticks to reach the first dry spell. Clover and Bramble are young animals born in that run. The introduction compares four branches of the same checkpoint through tick 240. A branch plants in the west, in the east, at both sites or nowhere. Each uses the normal habitat edit and step rules. Individual survival is counted by matching animal IDs across the two boundaries. The story compares the starting animals that survived in one branch and died in the other. A change in survival does not identify which feeding interaction caused it.
+
+The story runs locally in a short-lived worker. **Continue in sandbox** transfers the chosen branch's checkpoint and personal journal into an unsaved world. **Save world** keeps that state. **Restart this world** restarts the underlying recipe at tick zero. To repeat the choice at the dry spell, return to Living Worlds and open **Meet Clover & Bramble** again.
+
+In an open sandbox the note under the map follows a witnessed habitat edit. It reports world totals since the most recent edit while that entry remains in the current view's history. Undoing an edit, leaving the view or losing the entry can clear the comparison. Reopening a world does not reconstruct missing observations.
+
 ## What an entry means
 
 - **Initially present** identifies a creature placed by the starting recipe. **Introduced** identifies a creature added with the habitat editor. A **birth** has one actual parent, its generation and, for a heritable forager, its family and the number of inherited genome parameters that differ from its parent's eight parameters. A difference records a genetic observation. Its effect on fitness requires a separate experiment.

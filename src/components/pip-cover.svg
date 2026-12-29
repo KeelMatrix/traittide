@@ -1,0 +1,249 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" fill="none">
+  <title>Pip in the brambles at sunset</title>
+  <defs>
+    <linearGradient id="sunset" x2="0" y2="1">
+      <stop stop-color="#e29564"/>
+      <stop offset=".45" stop-color="#ffcb7b"/>
+      <stop offset=".73" stop-color="#ffe2a0"/>
+    </linearGradient>
+    <linearGradient id="haze">
+      <stop offset=".215" stop-color="#f4e9bd"/>
+      <stop offset=".263" stop-color="#f4e9bd" stop-opacity=".93"/>
+      <stop offset=".39" stop-color="#f4e9bd" stop-opacity=".09"/>
+      <stop offset=".51" stop-color="#f4e9bd" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fur" x2=".83" y2=".62">
+      <stop stop-color="#f1b56c"/>
+      <stop offset=".62" stop-color="#c97242"/>
+      <stop offset="1" stop-color="#894536"/>
+    </linearGradient>
+    <linearGradient id="bib" x2=".6" y2="1">
+      <stop stop-color="#fff1bf"/>
+      <stop offset=".65" stop-color="#f2cf8a"/>
+      <stop offset="1" stop-color="#c28253"/>
+    </linearGradient>
+    <pattern id="grain" width="53" height="43" patternUnits="userSpaceOnUse">
+      <path d="M3 18h1m6 5h.5m5-19h.4m-8 4h.5m7 25h1m24-16h1m-5 22h.6M25 8h.8m4 13h1M48 5h.7M5 39h1m39-8h1" stroke="#361e18" stroke-opacity=".14" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M2 4h.8m4 29h1m16-8h1m26-7h1M19 19h.8m8 18h.5M37 1h1m0 25h1M17 39h.6M34 12h1m14 25h1" stroke="#fff5c9" stroke-opacity=".32" stroke-width="1.4" stroke-linecap="round"/>
+    </pattern>
+    <path id="pine" fill="currentColor" d="M-1 0v-13l-14 3 5-6-2 1 7-10-6 2 5-10-3 1 6-10-3 1 4-9-2 2 4-15 5 15-3-2 5 11-3-1 6 11-5-3 6 9-5-1 8 12-4-1 6 5-14-3V0"/>
+    <g id="ridge">
+      <use href="#pine" transform="translate(0 0) scale(.52)"/>
+      <use href="#pine" transform="translate(10 3) scale(.91)"/>
+      <use href="#pine" transform="translate(22 0) scale(.66)"/>
+      <use href="#pine" transform="translate(30 2) scale(.47)"/>
+      <use href="#pine" transform="translate(39 4) scale(.86)"/>
+      <use href="#pine" transform="translate(55 0) scale(1.1)"/>
+      <use href="#pine" transform="translate(65 2) scale(.63)"/>
+      <use href="#pine" transform="translate(77 0) scale(.84)"/>
+    </g>
+    <g id="leaf">
+      <path fill="currentColor" d="M0 0C-2-8-10-11-12-24l3 1c-4-5-2-15-2-21 6 8 14 9 14 18l2-2c3 10-3 19-5 28Z"/>
+      <path d="M0 0Q0-18-9-39M-2-18l-6-7m5 3 3-7" stroke="#c9cc8b" stroke-opacity=".52" stroke-width="1.1"/>
+    </g>
+    <g id="fern">
+      <path d="M0 0Q0-53 21-95" stroke="currentColor" stroke-width="2"/>
+      <path fill="currentColor" d="M1-12Q-27-34-27-49-5-45 1-12Zm2-9q11-34 36-35-14 25-36 35ZM4-35Q-16-53-11-69 3-60 4-35Zm3-7q12-25 31-29Q26-51 7-42Zm4-16Q-3-78 5-89q11 12 6 31Zm4-8q4-19 21-24-6 17-21 24Zm1-11q1-19 15-32-1 22-15 32Z"/>
+    </g>
+    <g id="oat">
+      <path d="M0 0q7-79-27-117" stroke="currentColor" stroke-width="1.8"/>
+      <path fill="currentColor" d="M-2-47q-19-11-22-37 20 10 22 37Zm-2-12q6-30 16-36Q12-73-4-59Zm-4-14q-22-16-22-33 19 13 22 33Zm-3-11q-3-16 6-33 5 17-6 33Zm-6-12q-14-13-15-33 16 18 15 33ZM0-10q-11-31-43-53Q-14-57 0-10Z"/>
+    </g>
+    <g id="berry">
+      <path fill="#6b3226" d="M-8-2C-6-10 5-10 8-4c5 10-8 19-15 10Q-9 3-8-2"/>
+      <path fill="#d33726" d="M-8-2C-6-10 5-10 8-4 10 1 7 6 3 7q-12 1-11-9"/>
+      <path fill="#f76636" d="M-7-2C-5-8 2-9 5-5Q4 2-6 3q-2-1-1-5"/>
+      <path d="M-5-2q1-3 4-3" stroke="#ffd489" stroke-width="2" stroke-linecap="round"/>
+      <path d="m1 4 2 2 3-2-1 3-3 1" fill="#66302b"/>
+    </g>
+    <g id="cluster">
+      <path d="M13-26Q-3-16-8 0m19-23Q9-10 6-3m1-14-1 28" stroke="#3c4b2d" stroke-width="2"/>
+      <use href="#berry" x="7" y="-4"/>
+      <use href="#berry" x="-8"/>
+      <use href="#berry" x="5" y="10"/>
+    </g>
+  </defs>
+
+  <path fill="url(#sunset)" d="M0 0h720v300H0z"/>
+  <circle cx="391" cy="123" r="111" fill="#f9dd97" opacity=".22"/>
+  <circle cx="391" cy="123" r="99" fill="#fff0b7"/>
+  <path fill="#fff0b7" opacity=".66" d="M142 72q43-9 79-8 24-19 58-9l34 4 66 7Zm88 9 97-9 34 2zm256 1 51-6 44-10 53 4 49 8Zm-10 7 70-3 37 2Zm-224 20 62-6 38 3Z"/>
+  <path fill="#924b43" d="M271 45q11-4 19 4 3-11 19-13-13 5-18 19-8-8-20-10Zm-29 13q9-5 14 0 2-8 12-9-9 4-11 13-8-5-15-4Zm71-24q7 0 10 4 2-5 10-4-7 1-11 7l-9-7Z"/>
+  <path fill="#c98659" d="M111 142 212 92q21-7 60 36l28 1 40 23 131-3 75-23 31-18 17-1 48-21 78-39v215H111Z"/>
+  <g color="#9d7650">
+    <use href="#ridge" transform="translate(190 148) scale(.81)"/>
+    <use href="#ridge" transform="translate(252 156) scale(.57)"/>
+    <use href="#ridge" transform="translate(302 168) scale(.39)"/>
+    <use href="#ridge" transform="translate(522 157) scale(.58)"/>
+    <use href="#ridge" transform="translate(569 144) scale(.87)"/>
+    <path fill="currentColor" d="M144 137q77-25 201 29 125 16 213-23 77-34 162-50v161H144Z"/>
+  </g>
+  <g color="#666c48">
+    <use href="#ridge" transform="translate(176 177) scale(1.12)"/>
+    <use href="#ridge" transform="translate(245 181) scale(.73)"/>
+    <use href="#ridge" transform="translate(501 164) scale(.67)"/>
+    <use href="#ridge" transform="translate(550 167) scale(1.09)"/>
+    <use href="#pine" transform="translate(589 170) scale(1.8)"/>
+    <path d="M127 175Q232 144 338 189q160-6 211-28 113-36 171-86v178H127Z" fill="currentColor"/>
+  </g>
+  <path d="M161 178q124 9 189 19 148 10 242-39l128-30v172H161Z" fill="#b3a754"/>
+  <path d="M149 205q141-18 261 24 146-57 310-68v139H149Z" fill="#777f3e"/>
+  <path d="M204 225q99-37 233 5 159-81 283-51v121H204Z" fill="#486043"/>
+  <g color="#284940">
+    <use href="#pine" transform="translate(645 182) scale(2.44)"/>
+    <use href="#pine" transform="translate(685 175) scale(3.3)"/>
+    <use href="#pine" transform="translate(721 168) scale(2.2)"/>
+    <use href="#fern" transform="translate(600 243) rotate(9) scale(.89)"/>
+    <use href="#fern" transform="translate(586 231) rotate(-24) scale(.72)"/>
+    <use href="#fern" transform="translate(304 240) rotate(-45) scale(.75)"/>
+  </g>
+  <path fill="#203e36" d="M660 0h60v193l-21 18q-3-104-31-154L633 30l-63-10-18-16 24 10 48 6-27-20h16q31 28 57 34Z"/>
+  <path d="M683 0q-5 23 26 102m-32-68q-58 35-94 10-19-15-33-11" stroke="#203e36" stroke-width="5" stroke-linecap="round"/>
+  <g color="#314f39">
+    <use href="#leaf" transform="translate(645 40) rotate(-96) scale(1.3)"/>
+    <use href="#leaf" transform="translate(641 43) rotate(-125)"/>
+    <use href="#leaf" transform="translate(634 44) rotate(163)"/>
+    <use href="#leaf" transform="translate(616 47) rotate(-140) scale(.82)"/>
+    <use href="#leaf" transform="translate(600 44) rotate(-98)"/>
+    <use href="#leaf" transform="translate(576 29) rotate(-116) scale(.66)"/>
+    <use href="#leaf" transform="translate(591 18) rotate(-47) scale(.9)"/>
+    <use href="#leaf" transform="translate(570 14) rotate(-81) scale(1.35)"/>
+  </g>
+  <use href="#cluster" transform="translate(582 66) rotate(13) scale(.82)"/>
+  <path d="M661 32Q604 69 650 136" stroke="#324935" stroke-width="2.7"/>
+  <g color="#688044">
+    <use href="#leaf" transform="translate(634 62) rotate(71)"/>
+    <use href="#leaf" transform="translate(634 83) rotate(-116) scale(1.2)"/>
+    <use href="#leaf" transform="translate(638 96) rotate(108) scale(.83)"/>
+  </g>
+  <use href="#cluster" transform="translate(631 125) rotate(-8)"/>
+  <use href="#berry" x="650" y="137"/>
+  <g color="#e8b75c">
+    <use href="#oat" transform="translate(311 249) rotate(-12) scale(.9)"/>
+    <use href="#oat" transform="translate(325 257) rotate(-7) scale(.58)"/>
+    <use href="#oat" transform="translate(559 236) rotate(23) scale(.87)"/>
+    <use href="#oat" transform="translate(592 239) rotate(34) scale(.65)"/>
+  </g>
+
+  <!-- The far ear sits behind the crown. -->
+  <path d="M437 111Q483 33 527 34c11 0-1 21-13 34q-20 21-66 41Z" fill="#4a302a"/>
+  <path d="M440 112Q468 58 509 40l-5 7 14-5-4 6 7-1q-27 36-77 62Z" fill="#dd955a"/>
+  <path d="M445 108q25-40 63-56-12 22-58 52Z" fill="#954839"/>
+  <path d="M450 104q18-27 47-42-17 24-47 42Z" fill="#d77651"/>
+  <path d="M428 105Q426 59 462 14q12-14 15 2c5 25-4 57-32 98Z" fill="#432d27"/>
+  <path d="M430 106q-2-49 30-85l-3 13 8-11 1 9 9-12q3 38-32 90Z" fill="#efac63"/>
+  <path d="M435 103q-2-42 33-75-2 39-28 76Z" fill="#833a32"/>
+  <path d="M437 104q4-40 25-65 2 22-12 43l-1-5-5 22-1-8-4 13Z" fill="#e37e56"/>
+  <path d="M442 82q6-21 15-33m-20 34q-1-15 9-32" stroke="#ffb876" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Tail, back and haunches. -->
+  <path fill="#492f28" d="M551 224q11-22 31-25l-4 5q17 0 20 17l-3-2c7 22-16 34-42 24Z"/>
+  <path fill="url(#bib)" d="M554 225q7-17 23-21l-3 5q14-6 20 10l-3-1 3 9q-4 21-39 14Z"/>
+  <path d="M564 227q2-12 15-13m-5 21 13-7m-10 8 8-3" stroke="#bb7347" stroke-width="2.4" stroke-linecap="round"/>
+  <path fill="#492f28" d="M396 148q-8 42 17 72l-4-1 8 12-5-1 4 9q-23-3-27 17l3 2q20 5 55-1 29 3 39-2 49 10 71-4 28-23-1-76l-10-14 1 6q-13-13-20-17l5 1q-14-9-36-12-10-2-17-10-11-22-29-23Z"/>
+  <path fill="url(#fur)" d="M399 149q-12 32 23 89l18 16 31-2 19-3q36 11 63 0 27-19-3-76l-7-8 1 6q-15-15-31-24l5 1q-28-4-37-12l1 4q-12-21-31-32Z"/>
+  <path fill="#8b4832" d="M440 158q12-20 12-40l12 5-6 37-2-6-9 22-1-6-23 16-9-11Z"/>
+  <path fill="url(#bib)" d="M401 153q-18 25 6 53l-2-7 16 23-1 11 7 10q-29-8-35 12 13 4 45-2l6-20q-4-16 15-40l-14 11 6-13-9 7 3-10-10 4 3-8-19-11 2-19Z"/>
+  <path d="M425 239q-11 6-10 17m-14 0q0-6 6-9M431 236l-5-12m8 6-3-12" stroke="#935138" stroke-width="1.8" stroke-linecap="round"/>
+  <path fill="#733d2e" d="M474 248q-21-34 8-67-17 29-1 55l10 6q-4-11 10-14l50 3q-25 23-77 17Z"/>
+  <path fill="url(#fur)" d="M476 213q-1-45 42-42 33 12 32 50l-17 19-42 5Z"/>
+  <path fill="#e59355" d="M475 214q-3-43 35-46-23 9-22 22l-2-7q-9 14-11 31Z"/>
+  <path fill="#53352b" d="M513 218q-6 15-24 18-37-3-42 18 5 15 58 4l42-4c15-10 18-20 18-38l-8 19Z"/>
+  <path fill="url(#bib)" d="M553 242q-17 20-51 15-25 7-52-1 4-19 40-17l27-13Z"/>
+  <path fill="#985032" d="M504 229q15-7 16-22l6 7 34-11-1 26q-8 31-55 21l-17-3 14-2-9-2 12-3-12-2Z"/>
+  <path d="M458 258q0-7 7-9m3 10q1-6 6-8" stroke="#995c3d" stroke-width="2.2" stroke-linecap="round"/>
+  <g stroke-linecap="round">
+    <path d="m475 145 7 6m-9 0 6 6m8-10 8 6m-10 2 5 4m12-5 6 4m-46 16-1 8m-4-7-2 6m9-14-1 2m73 17 4 7m-4 1 3 6m-8-12 1 3m11 18 2 6m4-16 1 5m-14 2 2 4m-24 12 1-4" stroke="#6d3c2c" stroke-width="2.3"/>
+    <path d="m496 178 5-3m-7 9 4-3m6-3 3-1m-17 15 1-2m-16-38 6 7m-10 1 3 3m12-17 8 5m16 5 6 4m-19-12 5 2m-48 55 4-6m-8 14 1-3" stroke="#ffbb6c" stroke-width="2.4"/>
+    <path d="m411 188 3 8m0-11 5 8m1-5 3 4m-18-3 3 10" stroke="#c48851" stroke-width="1.6"/>
+  </g>
+
+  <!-- A bright upturned eye and a white cheek. -->
+  <path fill="#442c26" d="M368 156q0-6 15-18 5-27 33-39l-4-1 10-2-4-2 18-1q17 0 26 22l-1-6 5 14-1-2q7 14-3 30l4-1-9 8 5-1q-17 15-45 11l-20 6q-26 1-29-18Z"/>
+  <path fill="url(#fur)" d="M371 154q3-6 15-15 3-26 35-40l-5-1 11-1-5-2q27-3 36 22l2-4 3 14 1-1q5 16-10 28l6-2-8 8-6 1 4 1q-11 7-31 3-25 13-40 0Z"/>
+  <path fill="#ffe2a0" d="M385 140q6-28 31-37-11 10-14 16l-1-5-5 12-1-4-7 18Z"/>
+  <path fill="url(#bib)" d="M370 156q4-11 22-14l13 3-3 2q19 7 42-9l-2 5 11-5q-4 8-13 15l8-4q-12 16-28 16l6 3-19 1q-13 5-27-2Z"/>
+  <path d="M370 154q5-3 9 0l-5 7q-9-3-4-7Z" fill="#3b2927"/>
+  <path d="M374 160q5 6 14 1" stroke="#60312a" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="M398 128q6-16 25-13l10 6-5-1 5 5-9-3Z" fill="#7d3d28"/>
+  <path d="M398 133q2-13 15-14 11 0 16 13-12 15-27 6Z" fill="#ffdf94"/>
+  <path fill="#38241e" d="M397 133q4-20 21-16 7 2 12 11l4 1-7 3q-5 9-17 8-11-1-13-7Z"/>
+  <ellipse cx="413" cy="129" rx="10.7" ry="9.6" fill="#bd672b"/>
+  <ellipse cx="410.8" cy="127.8" rx="8.4" ry="9.5" fill="#231f1c"/>
+  <circle cx="408" cy="124" r="3.1" fill="#fff6cf"/>
+  <circle cx="414" cy="129" r="1.3" fill="#fff6cf"/>
+  <path d="M420 130q-1 4-5 5" stroke-width="1.8" stroke="#ffca67" stroke-linecap="round"/>
+  <path d="M401 119q14-16 28-5-12-6-28 5Z" fill="#ffcb7a"/>
+  <g stroke-linecap="round">
+    <path d="m434 105 5 5m-10-8 3 3m5 12 3 4m6-1 3 6m-10 3 3 2m6-1 1 1m4-9 2 4" stroke="#84462c" stroke-width="2"/>
+    <path d="m388 153 1-.3m3 3h1m-2-6h1m5 3h1m-12 4h.6" stroke="#9d6b46" stroke-width="2.2"/>
+    <path d="M391 152q-22-11-38-8m36 11q-30-5-45 5m46-1q-22 0-39 14m38-12q-16 5-21 12" stroke="#66432a" stroke-width="1.1"/>
+  </g>
+
+  <!-- The brambles frame the clearing. -->
+  <path fill="#284638" d="M148 257q99-6 143-32 59-8 85 26 47 13 104 12 128-12 176-54l64 6v85H148Z"/>
+  <path d="M186 292q91-28 125-129 9-30 32-40m-37 57q23-26 44-31m-30 81q11-39 44-43M599 289q-15-128 121-129" stroke="#284638" stroke-width="4" stroke-linecap="round"/>
+  <path d="M336 189q8-6 17 8m-24-35 19-6" stroke="#284638" stroke-width="2.2"/>
+  <g color="#496338">
+    <use href="#leaf" transform="translate(312 164) rotate(31) scale(.83)"/>
+    <use href="#leaf" transform="translate(316 155) rotate(-24) scale(.75)"/>
+    <use href="#leaf" transform="translate(333 155) rotate(35) scale(.76)"/>
+    <use href="#leaf" transform="translate(289 209) rotate(-51)"/>
+    <use href="#leaf" transform="translate(355 190) rotate(100) scale(.72)"/>
+    <use href="#leaf" transform="translate(333 204) rotate(43) scale(.63)"/>
+    <use href="#leaf" transform="translate(649 176) rotate(-28) scale(1.1)"/>
+    <use href="#leaf" transform="translate(651 175) rotate(56) scale(1.4)"/>
+    <use href="#leaf" transform="translate(613 206) rotate(-20) scale(1.2)"/>
+  </g>
+  <use href="#cluster" transform="translate(329 169) rotate(16) scale(.95)"/>
+  <use href="#berry" transform="translate(349 156) scale(.83)"/>
+  <use href="#berry" transform="translate(353 198) scale(.79)"/>
+  <use href="#cluster" transform="translate(654 202) rotate(-9) scale(1.1)"/>
+  <use href="#cluster" transform="translate(620 222) rotate(20) scale(.82)"/>
+  <g color="#8f9b56">
+    <use href="#fern" transform="translate(282 283) rotate(-66) scale(1.2)"/>
+    <use href="#fern" transform="translate(393 279) rotate(-34) scale(.75)"/>
+    <use href="#fern" transform="translate(537 282) rotate(19) scale(.76)"/>
+    <use href="#fern" transform="translate(616 285) rotate(43) scale(.99)"/>
+  </g>
+  <g color="#b8a857">
+    <use href="#oat" transform="translate(304 301) rotate(28) scale(.76)"/>
+    <use href="#oat" transform="translate(365 279) rotate(28) scale(.51)"/>
+    <use href="#oat" transform="translate(595 300) rotate(6) scale(.8)"/>
+    <use href="#oat" transform="translate(687 277) rotate(23) scale(.87)"/>
+  </g>
+  <path d="M146 299q100-60 174-29 97-16 150 13 49-34 130-28 58-29 120-53v98H146Z" fill="#132f2c"/>
+  <g color="#132f2c">
+    <use href="#fern" transform="translate(723 305) rotate(-36) scale(1.22)"/>
+    <use href="#fern" transform="translate(669 300) rotate(-51)"/>
+    <use href="#fern" transform="translate(609 299) rotate(-24)"/>
+    <use href="#fern" transform="translate(484 301) rotate(50) scale(.85)"/>
+    <use href="#fern" transform="translate(365 299) rotate(-42) scale(.97)"/>
+    <use href="#fern" transform="translate(247 298) rotate(-27) scale(1.15)"/>
+    <use href="#fern" transform="translate(202 304) rotate(37) scale(.72)"/>
+  </g>
+  <g color="#476349">
+    <use href="#leaf" transform="translate(703 303) rotate(-24) scale(1.6)"/>
+    <use href="#leaf" transform="translate(721 276) rotate(-16) scale(1.93)"/>
+    <use href="#leaf" transform="translate(676 307) rotate(-47) scale(1.45)"/>
+    <use href="#leaf" transform="translate(633 292) rotate(50) scale(1.48)"/>
+    <use href="#leaf" transform="translate(565 317) rotate(20) scale(1.48)"/>
+    <use href="#leaf" transform="translate(526 307) rotate(47) scale(1.15)"/>
+    <use href="#leaf" transform="translate(426 307) rotate(-45) scale(1.23)"/>
+    <use href="#leaf" transform="translate(371 306) rotate(6) scale(1.25)"/>
+    <use href="#leaf" transform="translate(342 298) rotate(-45) scale(1.28)"/>
+    <use href="#leaf" transform="translate(277 311) rotate(-24) scale(1.36)"/>
+    <use href="#leaf" transform="translate(296 299) rotate(21) scale(1.56)"/>
+  </g>
+  <use href="#cluster" transform="translate(596 282) rotate(-40) scale(1.2)"/>
+  <use href="#cluster" transform="translate(323 281) rotate(-8) scale(1.04)"/>
+  <g fill="#fce89a">
+    <circle cx="268" cy="174" r="2.6"/><circle cx="350" cy="109" r="2.2"/>
+    <circle cx="571" cy="106" r="2.6"/><circle cx="284" cy="106" r="1.8"/>
+    <circle cx="375" cy="219" r="2.3"/><circle cx="541" cy="125" r="1.9"/>
+    <circle cx="553" cy="77" r="1.7"/><circle cx="687" cy="148" r="2.6"/>
+    <circle cx="277" cy="247" r="1.9"/><circle cx="656" cy="264" r="2.1"/>
+  </g>
+  <path fill="url(#grain)" d="M0 0h720v300H0z"/>
+  <path fill="url(#haze)" d="M0 0h720v300H0z"/>
+</svg>

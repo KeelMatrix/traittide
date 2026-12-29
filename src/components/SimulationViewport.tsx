@@ -5,8 +5,8 @@ import { getStore, subscribeSimulation } from '../store';
 import { bindHabitatMap, type HabitatMapTools } from './habitatMapInput';
 import type { RecordedPlace } from './FieldChronicle';
 
-interface Props { selectedId: number | null; highlightedLineageId?: number | null; onSelect(id: number | null): void; follow: boolean; onFollow(value: boolean): void; editor?: HabitatMapTools; recordedPlace?: RecordedPlace | null }
-export function SimulationViewport({ selectedId, highlightedLineageId = null, onSelect, follow, onFollow, editor, recordedPlace }: Props) {
+interface Props { selectedId: number | null; selectedName?: string; highlightedLineageId?: number | null; onSelect(id: number | null): void; follow: boolean; onFollow(value: boolean): void; editor?: HabitatMapTools; recordedPlace?: RecordedPlace | null }
+export function SimulationViewport({ selectedId, selectedName, highlightedLineageId = null, onSelect, follow, onFollow, editor, recordedPlace }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null), hostRef = useRef<HTMLDivElement>(null), rendererRef = useRef<CanvasRenderer | null>(null);
   const redraw = useRef(() => {});
   const input = useRef<ReturnType<typeof bindHabitatMap> | null>(null);
@@ -15,7 +15,8 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
   const [options, setOptions] = useState({ trails: true, perception: false, grid: false, labels: false });
   const [fps, setFps] = useState(0), [zoom, setZoom] = useState(100);
   const latest = useRef<RenderOptions>({ ...options, selectedId, highlightedLineageId, follow });
-  latest.current = { ...options, selectedId, highlightedLineageId, follow, recordedPlace };
+  latest.current = { ...options, selectedId, highlightedLineageId, follow, recordedPlace,
+    names: selectedId !== null && selectedName && !editor ? [{ id: selectedId, name: selectedName }] : undefined };
   const onSelectRef = useRef(onSelect), onFollowRef = useRef(onFollow); onSelectRef.current = onSelect; onFollowRef.current = onFollow;
   useEffect(() => {
     const canvas = canvasRef.current!, host = hostRef.current!, renderer = new CanvasRenderer(canvas); rendererRef.current = renderer;
@@ -60,7 +61,7 @@ export function SimulationViewport({ selectedId, highlightedLineageId = null, on
     return () => { unsubscribe(); redraw.current = () => {}; cancelAnimationFrame(frame); observer.disconnect(); motion.removeEventListener('change', invalidate); input.current?.dispose(); input.current = null; rendererRef.current = null; };
   }, []);
   useEffect(() => { input.current?.cancel(); }, [editor?.mode, editor?.size]);
-  useEffect(() => { redraw.current(); }, [selectedId, highlightedLineageId, follow, options]);
+  useEffect(() => { redraw.current(); }, [selectedId, selectedName, highlightedLineageId, follow, options, editor?.mode]);
   useEffect(() => {
     const camera = rendererRef.current?.camera;
     if (camera && recordedPlace) {

@@ -125,6 +125,13 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
       await openCheckpoint(entry.checkpoint, { id, name: entry.name, stored: entry.revision, savedRevision: 0, savedView: entry.view, fallback: entry.checkpoint }, owned);
     }, true);
   }
+  async function adopt(checkpoint: WorldCheckpoint, view: WorldView) {
+    await action(async owned => {
+      const identity = { id: newWorldId(), name: checkpoint.config.name, stored: 0,
+        savedRevision: null, savedView: view, fallback: checkpoint };
+      await openCheckpoint(checkpoint, identity, owned);
+    }, true);
+  }
   async function addCopy(checkpoint: WorldCheckpoint, name: string, view: WorldView, owned: () => boolean) {
     const id = newWorldId();
     await openCheckpoint(checkpoint, { id, name, stored: 0, savedRevision: null, savedView: view, fallback: checkpoint }, owned);
@@ -216,5 +223,5 @@ export function usePersonalWorlds(onOpened: (cp: WorldCheckpoint) => void, notic
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, running]);
   return { active, cards, busy, dirty, draftName, changeName, view, changeView,
-    fresh, confirmReplacement, invalidate, save, open, rename, duplicate, exportWorld, remove, importWorld };
+    fresh, confirmReplacement, invalidate, save, open, adopt, rename, duplicate, exportWorld, remove, importWorld };
 }

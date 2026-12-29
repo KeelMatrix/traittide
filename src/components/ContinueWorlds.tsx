@@ -48,7 +48,7 @@ export function ContinueWorlds({ worlds, onWorld, onRescue, busy, focusRescue, a
     <ReturnGroup heading="Continue your world" choices={readable.map(w =>
       <button key={w.id} disabled={busy} onClick={() => onWorld(w.id)}>
         <Sprout size={20}/><span><strong>{w.name}</strong><small>{w.biome && BIOME_NAMES[w.biome]} · {w.population} creatures · {w.phase === 'constant' ? 'steady conditions' : w.phase}
-          {w.bookmark && ' · Bookmarked ' + w.bookmark}</small></span><ArrowRight size={16}/>
+          </small><small className="lw-memory">{w.memory}</small></span><ArrowRight size={16}/>
       </button>)}/>
     <ReturnGroup heading="Continue your rescue" choices={(rescues ?? []).map(r =>
       <button key={r.id} id={'resume-' + r.id} disabled={!onRescue || busy} data-challenge-entry onClick={() => onRescue?.(r.id)}>

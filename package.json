@@ -2,7 +2,7 @@
   "name": "traittide",
   "private": true,
   "version": "0.1.0",
-  "description": "An experimental sandbox for ecological simulation and heritable agent behavior.",
+  "description": "An experimental artificial-life sandbox with a playable ecological mystery, rescue challenges and reproducible simulations.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -17,6 +17,7 @@
     "test:watch": "vitest src/tests",
     "headless": "tsx scripts/headless.ts",
     "challenge": "tsx scripts/challenge.ts",
+    "case:pip": "tsx scripts/pip-case.ts",
     "evolve": "tsx scripts/evolve.ts",
     "natural-selection": "tsx scripts/natural-selection.ts",
     "benchmark": "tsx scripts/benchmark.ts",
