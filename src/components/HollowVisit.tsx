@@ -9,9 +9,9 @@ import { creatureName } from './storyText';
 export function HollowCover({ onOpen, onCase, busy, compact }: { onOpen(): void; onCase(): void; busy: boolean; compact: boolean }) {
   return <section className={'hollow-cover' + (compact ? ' compact' : '')} aria-label="First visit">
     <div className="hollow-copy">
-      <span className="lw-overline">Ecological mystery · Clover Hollow</span>
-      <h2>The Eighth Animal</h2>
-      <p>Two berry patches saved Clover and Bramble. Pip, a young hare, starved. Without the extra food, Pip lived. Can you save all eight?</p>
+      <span className="lw-overline">Compare two replays · Clover Hollow · Seed 31</span>
+      <h2>Why did Pip starve?</h2>
+      <p>Five of eight animals survived the dry spell, including Pip. With two new berry patches, seven survived but Pip starved. Follow his trail, then move one patch and replay.</p>
       <div className="hollow-actions">
         <button className="lw-play" id="investigate-pip" disabled={busy} onClick={onCase}>Investigate Pip <ArrowRight size={16}/></button>
         <button className="lw-link" id="meet-clover" disabled={busy} onClick={onOpen}>Meet Clover &amp; Bramble</button>

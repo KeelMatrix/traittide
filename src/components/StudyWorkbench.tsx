@@ -86,7 +86,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   return <section className="study-workbench" aria-labelledby="paired-study-title">
     <h3 id="paired-study-title">Paired mutation study</h3>
     <p>How does enabling mutation change outcomes across matched starting conditions?</p>
-    <p>Quick start covers three seeds over 20 simulated seconds each. It can end before much hereditary activity occurs. The 30-second mutation example uses one seed with observed changed offspring. Your live simulation and draft stay separate from the study.</p>
+    <p>What changes if offspring inherit exact copies of their parents’ genes? Run each seed twice with the same founders. Try the 30-second mutation example to see how many offspring changed, or use quick start for three shorter pairs. Your live simulation and draft stay separate.</p>
     <form onSubmit={event => { event.preventDefault(); start(); }}>
       <fieldset disabled={running}>
         <legend>Study configuration</legend>

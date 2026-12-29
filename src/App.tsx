@@ -46,7 +46,10 @@ export default function App() {
   const study = useStudy();
   const [draft, setDraft] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
   const [activeConfig, setActiveConfig] = useState<ExperimentConfig>(() => cloneConfig(DEFAULT_CONFIG));
-  const [runs, setRuns] = useState<ExperimentResult[]>(loadRuns), [showExperiments, setShowExperiments] = useState(false), [showHelp, setShowHelp] = useState(false);
+  const [runs, setRuns] = useState<ExperimentResult[]>(loadRuns);
+  const [notebook, setNotebook] = useState<'runs' | 'study' | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+  const notebookButton = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState<string | null>(null), [localError, setLocalError] = useState<string | null>(null);
   const [imported, setImported] = useState<ExperimentResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null), replayExpected = useRef<ExperimentResult | null>(null);
@@ -69,7 +72,7 @@ export default function App() {
     setActiveConfig(cloneConfig(cp.initialConfig));
     setDraft(cloneConfig(cp.config));
     replayExpected.current = null; setImported(null); setAwaitingEpoch(null);
-    setWorkspace('worlds'); setShowSelection(false); setShowExperiments(false);
+    setWorkspace('worlds'); setShowSelection(false); setNotebook(null);
   }, setNotice, setLocalError);
   const { confirmReplacement, fresh, view, changeView } = worlds;
   const { selectedId, selectedFamilyId: selectedLineageId, follow } = view;
@@ -88,7 +91,7 @@ export default function App() {
     worlds.invalidate(); study.invalidateImport();
     try {
       const source = await parkPersonalSession(author);
-      setNotice(null); setLocalError(null); setShowExperiments(false); setShowHelp(false);
+      setNotice(null); setLocalError(null); setNotebook(null); setShowHelp(false);
       setChallengeSpace({ source, resumeId });
     } catch (e) {
       setLocalError((e as Error).message);
@@ -117,7 +120,7 @@ export default function App() {
   }
   function openWorlds() {
     ++importRequest.current;
-    setShowExperiments(false);
+    setNotebook(null);
     if (!activeConfig.world.habitat) setShowSelection(true);
     setWorkspace('worlds');
   }
@@ -155,7 +158,7 @@ export default function App() {
   }), [saveRun]);
   useEffect(() => { if (!notice) return; const timeout = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(timeout); }, [notice]);
   useEffect(() => {
-    if (!showExperiments && !showHelp) return;
+    if (!notebook && !showHelp) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
     const focusable = () => [...(dialog()?.querySelectorAll<HTMLElement>('button, input, select, a[href], [tabindex="0"]') ?? [])].filter(item => !item.matches(':disabled') && item.getClientRects().length > 0);
@@ -164,15 +167,21 @@ export default function App() {
     observer.observe(document.body, { childList: true, subtree: true });
     initialFocus();
     const trap = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); setShowExperiments(false); setShowHelp(false); }
+      if (event.key === 'Escape') { event.preventDefault(); setNotebook(null); setShowHelp(false); }
       if (event.key !== 'Tab') return;
       const items = focusable(), first = items[0], last = items.at(-1);
       if (!items.length) return;
       if (event.shiftKey && (document.activeElement === first || !dialog()?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && (document.activeElement === last || !dialog()?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
-    document.addEventListener('keydown', trap); return () => { observer.disconnect(); document.removeEventListener('keydown', trap); previous?.focus(); };
-  }, [showExperiments, showHelp]);
+    document.addEventListener('keydown', trap);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('keydown', trap);
+      if (previous?.isConnected && previous !== document.body) previous.focus();
+      else if (notebook) notebookButton.current?.focus();
+    };
+  }, [notebook, showHelp]);
   // Releasing a personal world also drops its recovery checkpoint. Only do
   // that once the worker has accepted the replacement command for delivery.
   const acceptReplacement = useCallback((config: ExperimentConfig, replay: ExperimentResult | null) => {
@@ -207,10 +216,10 @@ export default function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (challengeGate.current || getStore().status.editing || event.defaultPrevented) return;
-      if (event.key === 'Escape' && (showExperiments || showHelp)) { setShowExperiments(false); setShowHelp(false); return; }
+      if (event.key === 'Escape' && (notebook || showHelp)) { setNotebook(null); setShowHelp(false); return; }
       if (event.target instanceof HTMLElement && (['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable || (event.code === 'Space' && event.target.closest('button, summary, a[href]')))) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (showExperiments || showHelp || (workspace === 'worlds' && showSelection)) return;
+      if (notebook || showHelp || (workspace === 'worlds' && showSelection)) return;
       if (event.key === 'Escape') { changeView({ selectedId: null, selectedFamilyId: null, follow: false }); return; }
       if (event.code === 'Space') { event.preventDefault(); const s = getStore().status; send({ type: 'pause', paused: s.batchRemaining > 0 ? true : !s.paused }); }
       else if (event.key.toLowerCase() === 'r') restart(activeConfig, workspace === 'worlds');
@@ -221,7 +230,7 @@ export default function App() {
       else if (event.key === '.') send({ type: 'step' });
     };
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
-  }, [activeConfig, restart, newSeed, showExperiments, showHelp, workspace, showSelection, preview.select, changeView, chooseAnotherWorld]);
+  }, [activeConfig, restart, newSeed, notebook, showHelp, workspace, showSelection, preview.select, changeView, chooseAnotherWorld]);
   async function exportData(kind: 'json' | 'csv' | 'save') {
     try {
       const result = await exportResult();
@@ -239,7 +248,7 @@ export default function App() {
     try {
       const config = browserConfig(result?.config ?? draft);
       if (!confirmReplacement()) return;
-      setShowExperiments(false);
+      setNotebook(null);
       if (!send({ type: 'batch', config, ticks, commands: result?.commands })) return;
       acceptReplacement(config, result ?? null);
     } catch (e) { setLocalError((e as Error).message); }
@@ -252,8 +261,8 @@ export default function App() {
       <nav aria-label="Workspace">
         <button disabled={!!challengeSpace || enteringChallenge} aria-current={!challengeSpace && workspace === 'worlds' ? 'page' : undefined} className={!challengeSpace && workspace === 'worlds' ? 'nav-active' : ''} title={challengeSpace ? 'Return from the challenge to resume this workspace' : undefined} onClick={openWorlds}><Leaf size={15}/> Living Worlds</button>
         <button data-challenge-entry disabled={!!challengeSpace || enteringChallenge || worlds.busy || busy || study.running} aria-current={challengeSpace ? 'page' : undefined} className={challengeSpace ? 'nav-active' : ''} onClick={() => void openChallenges()}><Sprout size={15}/> Challenges</button>
-        <button disabled={!!challengeSpace || enteringChallenge} aria-current={!challengeSpace && workspace === 'lab' && !showExperiments ? 'page' : undefined} className={!challengeSpace && workspace === 'lab' && !showExperiments ? 'nav-active' : ''} onClick={() => { setShowExperiments(false); openLab(); }}><FlaskConical size={15}/> Lab</button>
-        {!challengeSpace && workspace === 'lab' && <button className={showExperiments ? 'nav-active' : ''} onClick={() => setShowExperiments(true)}><BookOpen size={15}/> Experiments <span className="count-chip">{runs.length}</span></button>}
+        <button disabled={!!challengeSpace || enteringChallenge} aria-current={!challengeSpace && workspace === 'lab' && !notebook ? 'page' : undefined} className={!challengeSpace && workspace === 'lab' && !notebook ? 'nav-active' : ''} onClick={() => { setNotebook(null); openLab(); }}><FlaskConical size={15}/> Lab</button>
+        {!challengeSpace && workspace === 'lab' && <button ref={notebookButton} className={notebook ? 'nav-active' : ''} onClick={() => setNotebook('runs')}><BookOpen size={15}/> Experiments <span className="count-chip">{runs.length}</span></button>}
       </nav>
       <div className="header-right"><button className="icon-button" disabled={!!challengeSpace} aria-label="Help and shortcuts" onClick={() => setShowHelp(true)}><CircleHelp size={19}/></button></div>
     </header>
@@ -285,7 +294,7 @@ export default function App() {
     {notice && <div className="toast" role="status"><span className="tiny-dot"/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={14}/></button></div>}
     <Suspense fallback={<main className="lw-page" role="status">Opening workspace…</main>}>
     {challengeSpace ? <ChallengeWorkspace returnLabel={workspace === 'lab' ? 'Return to Lab' : undefined} source={challengeSpace.source} resumeId={challengeSpace.resumeId} onExit={() => void leaveChallenges()}/> : workspace === 'worlds' ? (
-      showSelection ? <WorldSelection onAdopt={worlds.adopt} onChallenge={worlds.busy || busy || study.running || enteringChallenge ? undefined : id => void openChallenges(false, id)} focusRescue={returnRescueId} afterFocus={clearReturnFocus} worlds={worlds.cards} onContinue={worlds.open} opening={worlds.busy || enteringChallenge || busy} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
+      showSelection ? <WorldSelection onStudy={() => { openLab(); setNotebook('study'); }} onAdopt={worlds.adopt} onChallenge={worlds.busy || busy || study.running || enteringChallenge ? undefined : id => void openChallenges(false, id)} focusRescue={returnRescueId} afterFocus={clearReturnFocus} worlds={worlds.cards} onContinue={worlds.open} opening={worlds.busy || enteringChallenge || busy} library={library} preview={preview} onStart={startWorld} hasActive={!!snapshot && connection === 'ready'}
         onReturn={activeConfig.world.habitat && snapshot && connection === 'ready' ? () => setShowSelection(false) : undefined}/> :
       snapshot && terrain && !worldStarting && connection === 'ready' ?
         <LivingWorld onAuthorChallenge={worlds.busy || busy || study.running ? undefined : () => void openChallenges(true)} key={epoch} journal={view.journal} onJournalChange={journal => changeView({ journal })}
@@ -307,13 +316,13 @@ export default function App() {
         try { const config = freezeAgentStrategy(snapshot.config, agent); download(`traittide-agent-${agent.id}-lineage-${agent.lineageId}.json`, JSON.stringify(config, null, 2)); setNotice(`Agent #${agent.id} strategy exported as a fixed evolved-forager configuration.`); }
         catch (e) { setLocalError((e as Error).message); }
       }}/ >}
-      <div className="research-strip"><BookOpen size={16}/><p><strong>Follow the evidence.</strong> Change a condition. Save a run. Compare what survives.</p><button onClick={() => setShowExperiments(true)}>Open notebook <ArrowUpRight size={15}/></button></div>
+      <div className="research-strip"><BookOpen size={16}/><p><strong>Follow the evidence.</strong> Change a condition. Save a run. Compare what survives.</p><button onClick={() => setNotebook('runs')}>Open notebook <ArrowUpRight size={15}/></button></div>
       </div>
       {metrics && <AgentInspector chronicle={snapshot!.chronicle} observedName={view.journal.creatures.find(row => row.id === selectedId)?.name} onFamily={setSelectedLineageId} agent={snapshot!.agents.find(a => a.id === selectedId)} selectedId={selectedId} metrics={metrics} agents={snapshot!.agents} onSelect={setSelectedId} follow={follow} onFollow={() => setFollow(!follow)}/>}
     </main>
     <footer className="app-footer"><span><span className="tiny-dot"/> {connection === 'ready' ? 'Worker connected' : 'Worker ' + connection} <i/> Engine {ENGINE_VERSION} <i/> Fixed Δt {(activeConfig.simulation.fixedDeltaTime * 1000).toFixed(2)} ms</span><span>{status.tps.toFixed(0)} ticks/s <i/> {status.tickMs.toFixed(2)} ms/tick <i/> <button onClick={() => { try { download(`traittide-config-${draft.seed}.json`, JSON.stringify(validateConfig(draft), null, 2)); } catch (e) { setLocalError((e as Error).message); } }}>Save config</button><button onClick={() => exportData('csv')}>Export CSV</button></span></footer>
     </>}
-    {showExperiments && <ExperimentPanel unsaved={unsavedRuns} study={study} runs={runs} config={draft} busy={busy || connection !== 'ready'} imported={imported} onClose={() => setShowExperiments(false)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); runsRef.current = next; setRuns(next); try { storeRuns(next); setUnsavedRuns(new Set()); } catch (e) { setLocalError((e as Error).message); } }}/ >}
+    {notebook && <ExperimentPanel initialTab={notebook} unsaved={unsavedRuns} study={study} runs={runs} config={draft} busy={busy || connection !== 'ready'} imported={imported} onClose={() => setNotebook(null)} onRun={ticks => runBatch(ticks)} onReplay={r => runBatch(r.ticks, r)} onRemove={index => { const next = runs.filter((_, i) => i !== index); runsRef.current = next; setRuns(next); try { storeRuns(next); setUnsavedRuns(new Set()); } catch (e) { setLocalError((e as Error).message); } }}/ >}
     </Suspense>
     {showHelp && <div className="modal-backdrop" onClick={() => setShowHelp(false)}>
       <section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e => e.stopPropagation()}>
@@ -324,7 +333,7 @@ export default function App() {
           <div><Sprout size={20}/><h3>Investigate Pip</h3><p>In Living Worlds, compare two versions of Clover Hollow. Follow Pip, rewind and move one berry patch to help all eight survive. Meet Clover &amp; Bramble opens a shorter story.</p></div>
           <div><Leaf size={20}/><h3>Follow a family</h3><p>In a sandbox, pause and inspect a creature. Name it, bookmark it and follow its relatives. Edit habitat lets you plant food or create a refuge.</p></div>
           <div><Save size={20}/><h3>Come back tomorrow</h3><p>Save world keeps the population and your names in this browser. Time stops while you’re away. Export world makes a portable copy.</p></div>
-          <div><FlaskConical size={20}/><h3>Test an idea in Lab</h3><p>Inspect measurements from the open sandbox. Compare seeded runs in Experiments or export a result to replay the same interventions.</p></div>
+          <div><FlaskConical size={20}/><h3>Test an idea in Lab</h3><p>Inspect measurements from the open sandbox. Open Paired study to compare the same founders with mutation on and off. Export the measurements and verify them by replay.</p></div>
         </div>
         <div className="shortcut-row"><span><CirclePause size={14}/> Sandbox &amp; Lab</span><span><kbd>Space</kbd> Pause / resume</span><span><kbd>.</kbd> Step</span>
           <span><kbd>R</kbd> Restart</span><span><kbd>N</kbd> New seed</span><span><kbd>Esc</kbd> Deselect</span></div>

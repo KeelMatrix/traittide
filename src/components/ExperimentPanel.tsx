@@ -16,10 +16,10 @@ function differences(a: ExperimentConfig, b: ExperimentConfig, prefix = ''): str
   }
   return out;
 }
-export function ExperimentPanel({ unsaved, runs, config, busy, imported, onClose, onRun, onRemove, onReplay, study }: { unsaved?: Set<ExperimentResult>; runs: ExperimentResult[]; config: ExperimentConfig; busy: boolean; imported: ExperimentResult | null; onClose(): void; onRun(ticks: number): void; onRemove(index: number): void; onReplay(result: ExperimentResult): void; study: ReturnType<typeof useStudy> }) {
+export function ExperimentPanel({ initialTab, unsaved, runs, config, busy, imported, onClose, onRun, onRemove, onReplay, study }: { initialTab: 'runs' | 'study'; unsaved?: Set<ExperimentResult>; runs: ExperimentResult[]; config: ExperimentConfig; busy: boolean; imported: ExperimentResult | null; onClose(): void; onRun(ticks: number): void; onRemove(index: number): void; onReplay(result: ExperimentResult): void; study: ReturnType<typeof useStudy> }) {
   const [ticks, setTicks] = useState(3000);
   const [warning, setWarning] = useState<string | null>(null);
-  const [tab, setTab] = useState<'runs' | 'study'>(study.running ? 'study' : 'runs');
+  const [tab, setTab] = useState<'runs' | 'study'>(study.running ? 'study' : initialTab);
   return <div className="modal-backdrop" onClick={onClose}><section className="experiment-modal" role="dialog" aria-modal="true" aria-labelledby="experiments-title" onClick={e => e.stopPropagation()}>
     <div className="modal-header"><div><span className="eyebrow">RESEARCH NOTEBOOK</span><h2 id="experiments-title">Experiments & comparisons</h2></div><button className="icon-button" aria-label="Close experiments" onClick={onClose}><X size={20}/></button></div>
     <div className="notebook-tabs" role="group" aria-label="Notebook views">

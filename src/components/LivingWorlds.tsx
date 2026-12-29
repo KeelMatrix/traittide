@@ -1,5 +1,5 @@
 import { lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, ChevronDown, Compass, Dices, Download, Droplets, LocateFixed, Map, Mountain, Paintbrush, Pause, Play, RotateCcw, Save, SkipForward, Sprout, Waves } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Compass, Dices, Download, Droplets, FlaskConical, LocateFixed, Map, Mountain, Paintbrush, Pause, Play, RotateCcw, Save, SkipForward, Sprout, Waves } from 'lucide-react';
 import { BIOMES, type Biome, type GeneratedTerrain } from '../engine/Terrain';
 import { SPECIES, type Agent, type Behavior, type ExperimentConfig, type SimulationSnapshot, type Species } from '../engine/types';
 import { BIOME_NAMES } from '../experiments/livingWorld';
@@ -87,6 +87,7 @@ interface SelectionProps {
   preview: Preview;
   onAdopt(checkpoint: WorldCheckpoint, view: WorldView): void;
   onStart(config: ExperimentConfig): void;
+  onStudy(): void;
   onChallenge?(id?: string): void;
   worlds: LibraryCard[];
   onContinue(id: string): void;
@@ -97,7 +98,7 @@ interface SelectionProps {
   onReturn?: () => void;
   library: ReactNode;
 }
-export function WorldSelection({ preview, onStart, onAdopt, hasActive, onReturn, onChallenge, library, worlds, onContinue, opening, focusRescue, afterFocus }: SelectionProps) {
+export function WorldSelection({ preview, onStart, onAdopt, hasActive, onReturn, onStudy, onChallenge, library, worlds, onContinue, opening, focusRescue, afterFocus }: SelectionProps) {
   const [visiting, setVisiting] = useState<'story' | 'case' | null>(null);
   const { selection: { biome, seed, mode, community }, select, cancel, outcome } = preview;
   const [seedText, setSeedText] = useState(String(seed));
@@ -137,11 +138,19 @@ export function WorldSelection({ preview, onStart, onAdopt, hasActive, onReturn,
   }
   return <main className="lw-page lw-home">
     <ContinueWorlds worlds={worlds} onWorld={onContinue} onRescue={onChallenge} busy={opening} focusRescue={focusRescue} afterFocus={afterFocus}/>
-    <HollowCover busy={opening} onOpen={() => setVisiting('story')} onCase={() => setVisiting('case')} compact={hasActive || worlds.some(w => !w.corrupt)}/>
-    <div className="lw-intro"><div><h1 tabIndex={-1} ref={heading}>Living Worlds</h1><p>Explore freely. Follow a family, reshape the land or open Lab to study this world.</p></div>
-      <button id="lw-try-challenge" className="lw-secondary" data-challenge-entry disabled={!onChallenge} onClick={() => onChallenge?.()}><Sprout size={16}/> Try a challenge</button>
-      {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
+    <div className="lw-intro">
+      <div>
+        <span className="lw-overline">Artificial-life sandbox</span>
+        <h1 tabIndex={-1} ref={heading}>Living Worlds</h1>
+        <p>Start a seeded habitat, change its food supply or compare generations with mutation on and off.</p>
+      </div>
+      <div className="lw-explore">
+        {onReturn && <button className="lw-secondary" onClick={onReturn}>Return to current world <ArrowRight size={15}/></button>}
+        <button className="lw-secondary" disabled={opening} onClick={onStudy}><FlaskConical size={16}/> Paired study</button>
+        <button id="lw-try-challenge" className="lw-secondary" data-challenge-entry disabled={!onChallenge} onClick={() => onChallenge?.()}><Sprout size={16}/> Try a challenge</button>
+      </div>
     </div>
+    <HollowCover busy={opening} onOpen={() => setVisiting('story')} onCase={() => setVisiting('case')} compact={hasActive || worlds.some(w => !w.corrupt)}/>
     {library}
     <div className="lw-layout">
       <section className="lw-map-card" aria-label="World preview">

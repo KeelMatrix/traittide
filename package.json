@@ -2,7 +2,7 @@
   "name": "traittide",
   "private": true,
   "version": "0.1.0",
-  "description": "An experimental artificial-life sandbox with a playable ecological mystery, rescue challenges and reproducible simulations.",
+  "description": "An experimental artificial-life sandbox for exploring emergent behavior through seeded ecosystems, interactive replays and reproducible experiments.",
   "license": "MIT",
   "repository": {
     "type": "git",

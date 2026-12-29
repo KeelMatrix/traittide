@@ -75,7 +75,7 @@ export default function PipMystery({ onAdopt, onExit, busy }: Props) {
 
   return <main className="lw-page pip-case">
     <div className="lw-intro">
-      <div><span className="lw-overline">Clover Hollow &nbsp; / &nbsp; Mystery 01</span>
+      <div><span className="lw-overline">Clover Hollow &nbsp; / &nbsp; Seed 31</span>
         <h1 tabIndex={-1} ref={title}>{planning ? 'Move one patch' : 'The Eighth Animal'}</h1></div>
       <button className="lw-link" disabled={busy} onClick={onExit}><ArrowLeft size={15}/> Back to worlds</button>
     </div>

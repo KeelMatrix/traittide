@@ -36,6 +36,9 @@
 .lw-page .compact .hollow-copy h2 { font-size: 24px; margin: 0 }
 .compact .hollow-copy button.lw-play { margin: 0; padding: 10px 14px }
 .lw-home .lw-intro { margin-bottom: 16px }
+.lw-home .lw-intro > div:first-child { flex: 1 1 470px }
+.lw-explore { display: flex; flex-wrap: wrap; gap: 8px }
+.lw-home .lw-explore button { margin: 0 }
 .lw-home .lw-intro h1 { font-size: clamp(32px, 3vw, 44px) }
 .lw-home .lw-intro p { font-size: 14px; margin-top: 3px }
 .hollow-visit { max-width: 1280px; padding-top: 24px }
@@ -124,7 +127,7 @@
 @media (max-width: 670px) {
   .hollow-cover { margin-bottom: 16px; padding-bottom: min(36vw, 185px) }
   .hollow-landscape { width: min(130%, 665px); right: -9%; background-size: 100% 100% }
-  .hollow-landscape::after { background: linear-gradient(to bottom, #f4e9bd, transparent 48%) }
+  .hollow-landscape::after { background: linear-gradient(to bottom, #f4e9bd 25%, transparent 49%) }
   .hollow-copy { background: none; width: auto; padding: 16px 17px 2px }
   .lw-page .hollow-copy h2 { font-size: clamp(27px, 7.45vw, 34px); margin: 4px 0 6px }
   .hollow-copy p { font-size: 13px }

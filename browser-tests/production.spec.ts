@@ -15,6 +15,19 @@ async function openStudy(page: Page) {
   await page.getByRole('button', { name: /^Experiments/ }).click();
   await page.getByRole('button', { name: /^Paired study/ }).click();
 }
+test('Living Worlds opens a paired study directly and returns focus to the Lab notebook', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./');
+  const study = page.getByRole('button', { name: 'Paired study', exact: true });
+  await expect(study).toBeInViewport();
+  await study.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Paired mutation study' })).toBeVisible();
+  await expect(study).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Use mutation example' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^Experiments/ })).toBeFocused();
+});
+
 async function ready(page: Page) {
   await page.goto('./');
   await page.getByRole('button', { name: 'Lab', exact: true }).click();
