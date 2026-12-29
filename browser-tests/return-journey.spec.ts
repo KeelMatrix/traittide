@@ -2,6 +2,36 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+test('reload from a scrolled attempt keeps the saved rescue in view even on a late load', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.goto('./');
+  await button(page, 'Try a challenge').click();
+  await page.getByRole('article', { name: 'Meadow refuge' }).getByRole('button', { name: 'Start challenge' }).click();
+  await button(page, 'Step').click();
+  await button(page, 'Save attempt').click();
+  await expect(page.getByText('Saved in this browser', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+
+  // Keep load pending until the new screen is tall enough for native scroll restoration.
+  const resume = page.getByRole('region', { name: 'Continue where you left off' })
+    .getByRole('button', { name: /Meadow refuge/ });
+  await page.route('**/deferred.svg', async route => {
+    await resume.waitFor();
+    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+  }, { times: 1 });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const image = new Image();
+      image.hidden = true;
+      image.src = './deferred.svg';
+      document.body.append(image);
+    });
+  });
+  await page.reload();
+  await expect(resume).toBeInViewport();
+});
+
 async function capture(page: Page, info: TestInfo, name: string) {
   // Keep the top of the actual viewport in every image, including the result.
   await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
