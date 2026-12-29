@@ -60,6 +60,6 @@ These are exact counts for this particular meadow. They make the sight clue usef
 
 A useful case needs a surprising result, evidence a player can inspect before acting, and an alternative they can reproduce. Compare the identities of the original animals as well as aggregate population. Test the suggested clue against the full set of available choices when feasible.
 
-A separate local probe found a different mechanism. Start with the meadow’s initial configuration, set seed to 6 and set the agent parameters to `population: 8`, `hunterRatio: 0.125`, `metabolism: 1.5` and `reproductionThreshold: 140`. Run from tick 0 through 120. With no edits, predation kills animals 5, 4 and 2. Put a sanctuary at N9 before the first step and those three survive, while animals 1 and 6 die instead. This is a candidate for further investigation. Only Pip’s case is playable here.
+A separate [seed-6 investigation](experiments/sanctuary.md) follows the hunter after a sanctuary disappears. The [Clover Hollow experiment](experiments/patches.md) isolates the effect of the fixed plant at L7. Both run from the command line. Only Pip’s case is playable here.
 
 [Replay tests](../src/tests/pip-case.test.ts) · [Browser scenarios](../browser-tests/pip-mystery.spec.ts) · [Habitat and family records](CREATURE_STORIES.md)

@@ -120,6 +120,7 @@ npm run serve
 Open [the local production build](http://127.0.0.1:4173/). The compiled site and its module workers can also be served from static hosting.
 
 - [Simulation mechanics and metric definitions](docs/MECHANICS.md)
+- [Four reproducible experiments in artificial life](docs/experiments/README.md)
 - [Offline optimization and fitness](docs/EVOLUTION.md)
 - [Hereditary ecology and lineage observatory](docs/NATURAL_SELECTION.md)
 - [Local verification and Docker](docs/LOCAL_VERIFICATION.md)
