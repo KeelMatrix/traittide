@@ -14,6 +14,23 @@ function simulation() {
 }
 
 describe('bounded research snapshot', () => {
+  it('isolates chart history and exported samples from future checkpoints', () => {
+    const sim = simulation();
+    sim.step(20);
+    const original = sim.checkpoint();
+    const snapshot = sim.snapshot(), result = sim.result();
+    expect(snapshot.history.map(row => row.tick)).toEqual(original.history.map(row => row.tick));
+    expect(result.series).toEqual(original.history);
+    snapshot.history[0].species.forager = 999;
+    snapshot.history.pop();
+    result.series[0].counters.behaviorSeconds.searching = 999;
+    result.series[0].behaviors.resting = 999;
+    expect(sim.checkpoint()).toEqual(original);
+    expect(snapshot.history[0]).not.toHaveProperty('counters');
+    sim.step();
+    expect(snapshot.history).toHaveLength(20);
+  });
+
   it('keeps both endpoints, original ordered samples, and a strict preview bound', () => {
     const sim = simulation(); sim.step(400);
     const source = sim.geneticsState()!.history, preview = researchHistory(source);

@@ -301,7 +301,13 @@ export class Simulation {
     };
   }
   metrics(): Metrics { return collectMetrics(this.tick, this.config.simulation.fixedDeltaTime, this.agents, this.world.food, this.counters, this.initialConfig.agents.population); }
-  snapshot(): SimulationSnapshot { return { environment: { ...this.environment.reading }, tick: this.tick, time: this.time, config: cloneConfig(this.config), agents: this.agents.map(copyAgent), food: this.world.food.map(f => ({ ...f })), obstacles: this.world.obstacles.map(o => ({ ...o })), metrics: this.metrics(), history: this.history,
+  snapshot(): SimulationSnapshot { return {
+    environment: { ...this.environment.reading }, tick: this.tick, time: this.time, config: cloneConfig(this.config),
+    agents: this.agents.map(copyAgent), food: this.world.food.map(f => ({ ...f })), obstacles: this.world.obstacles.map(o => ({ ...o })),
+    metrics: this.metrics(),
+    history: this.history.map(({ tick, time, population, species, averageEnergy, availableFood }) => ({
+      tick, time, population, species: { ...species }, averageEnergy, availableFood,
+    })),
     ...(this.stories ? { chronicle: this.stories.view(), events: this.recentEvents.map(event => ({ ...event })) } : {}),
     ...(this.world.terrain ? { terrainId: this.world.terrain.id, terrainRevision: this.world.terrain.revision ?? 0 } : {}),
     ...(this.geneticsTracker && this.initialGenetics ? {
@@ -329,7 +335,8 @@ export class Simulation {
   }
   result(createdAt = new Date().toISOString()): ExperimentResult {
     return { format: 'traittide-result', version: 2, environment: this.environment.evidence(), engineVersion: ENGINE_VERSION, controllerVersions: Object.fromEntries([...this.controllers].map(([id, c]) => [id, c.version])), name: this.initialConfig.name, createdAt,
-      config: cloneConfig(this.initialConfig), commands: structuredClone(this.commands), ticks: this.tick, summary: this.metrics(), series: [...this.history], stateHash: this.stateHash(),
+      config: cloneConfig(this.initialConfig), commands: structuredClone(this.commands), ticks: this.tick,
+      summary: this.metrics(), series: structuredClone(this.history), stateHash: this.stateHash(),
       ...(this.world.terrain && this.stories ? { worldId: this.world.terrain.id, chronicle: this.stories.evidence() } : {}),
       ...(this.geneticsTracker ? { genetics: this.geneticsState()! } : {}) };
   }

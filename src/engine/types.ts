@@ -68,6 +68,8 @@ export interface WorldEvent extends Vec2 {
   kind: 'birth' | 'death' | 'feeding' | 'hunting' | 'sharing';
   agentId: number;
 }
+/** The live charts need only these fields. Reports and checkpoints retain complete samples. */
+export type ChartSample = Pick<Metrics, 'tick' | 'time' | 'population' | 'species' | 'averageEnergy' | 'availableFood'>;
 export interface SimulationSnapshot {
   chronicle?: ChronicleView;
   environment: EnvironmentReading;
@@ -75,7 +77,7 @@ export interface SimulationSnapshot {
   terrainId?: string;
   events?: WorldEvent[];
   tick: number; time: number; config: ExperimentConfig; agents: Agent[]; food: Food[]; obstacles: Obstacle[];
-  metrics: Metrics; history: Metrics[]; genetics?: GeneticsMetrics; geneticsResearch?: GeneticsResearchSnapshot;
+  metrics: Metrics; history: ChartSample[]; genetics?: GeneticsMetrics; geneticsResearch?: GeneticsResearchSnapshot;
 }
 export interface ExperimentResult {
   chronicle?: ChronicleEvidence;

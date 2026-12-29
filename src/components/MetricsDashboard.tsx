@@ -1,13 +1,13 @@
-import type { Metrics, Species } from '../engine/types';
+import type { ChartSample, Metrics, Species } from '../engine/types';
 
 export const COLORS: Record<Species, string> = { forager: '#b2ed81', cooperator: '#69c7bc', hunter: '#f2927e', random: '#b3a2e3' };
 export const LABELS: Record<Species, string> = { forager: 'Foragers', cooperator: 'Cooperators', hunter: 'Hunters', random: 'Random' };
 const fmt = (v: number) => v >= 10000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v).toLocaleString();
-export function SparkChart({ series, fields, label }: { series: Metrics[]; fields: { get(m: Metrics): number; color: string }[]; label: string }) {
+export function SparkChart({ series, fields, label }: { series: ChartSample[]; fields: { get(m: ChartSample): number; color: string }[]; label: string }) {
   const width = 320, height = 78;
   const max = Math.max(1, ...series.flatMap(m => fields.map(f => f.get(m))));
   const start = series[0]?.time ?? 0, end = series.at(-1)?.time ?? 1;
-  const x = (m: Metrics) => 4 + (m.time - start) / Math.max(1, end - start) * (width - 8);
+  const x = (m: ChartSample) => 4 + (m.time - start) / Math.max(1, end - start) * (width - 8);
   const y = (value: number) => height - 7 - value / max * (height - 16);
   return <div className="chart-wrap"><span className="chart-max">{fmt(max)}</span><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="none">
     {[0.25, 0.5, 0.75].map(v => <line key={v} x1="0" x2={width} y1={height * v} y2={height * v} stroke="#27302e" strokeDasharray="3 5"/>)}
@@ -17,7 +17,7 @@ export function SparkChart({ series, fields, label }: { series: Metrics[]; field
     })}
   </svg><div className="chart-axis"><span>{start.toFixed(0)}s</span><span>SIMULATED TIME</span><span>{end.toFixed(0)}s</span></div></div>;
 }
-export function MetricsDashboard({ metrics, history }: { metrics: Metrics; history: Metrics[] }) {
+export function MetricsDashboard({ metrics, history }: { metrics: Metrics; history: ChartSample[] }) {
   return <section className="analytics">
     <div className="section-heading"><h2>System dynamics</h2><span><span className="tiny-dot"/> Live sampled data</span></div>
     <div className="charts-grid">
