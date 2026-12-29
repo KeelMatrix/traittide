@@ -12,6 +12,14 @@ test-results
 .cache
 .codex
 .agents
+AGENTS.md
+RTK.md
+tmp
+temp
+.playwright-cli
+.npmrc
+*.pfx
+*.p12
 .vscode
 .idea
 .env*

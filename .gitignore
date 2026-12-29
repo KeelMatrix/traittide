@@ -5,6 +5,7 @@ output/
 .vitest/
 coverage/
 .playwright-mcp/
+.playwright-cli/
 
 # Credentials and machine-specific environment settings
 .env
@@ -12,6 +13,9 @@ coverage/
 !.env.example
 *.pem
 *.key
+*.pfx
+*.p12
+.npmrc
 
 # Logs, caches, and generated reports
 *.log

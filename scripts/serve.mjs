@@ -16,7 +16,8 @@ if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base) || !/^\d+$/.test(values.port) || +va
 }
 const root = resolve(values.root);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8' };
 
 const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
