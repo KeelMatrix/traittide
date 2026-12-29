@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseNaturalSelectionArgs } from '../../scripts/natural-selection';
-import { parseExperiment, runExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
+import { runExperiment } from '../experiments/ExperimentRunner';
 import type { NaturalSelectionReport } from '../experiments/NaturalSelection';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));

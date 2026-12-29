@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Random } from '../engine/Random';
 import { Simulation } from '../engine/Simulation';
-import { parseExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
 import { validateConfig } from '../experiments/config';
 import { defaultEvolutionConfig, plannedEvaluations, validateEvolutionConfig } from '../evolution/config';
 import { championConfiguration, nextGeneration, rankCandidates, runEvolution, tournamentSelect, type EvaluatedCandidate } from '../evolution/Evolution';

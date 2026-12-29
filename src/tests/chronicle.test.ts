@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chronicle, MAX_CREATURE_TRACKS, TRACK_FACT_LIMIT, WORLD_FACT_LIMIT, narrateFact, qualifiesRedistribution, storyForCreature, storyForFamily } from '../analytics/Chronicle';
 import { environmentAtTick } from '../engine/Environment';
 import { Simulation } from '../engine/Simulation';
-import { parseExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
 import { livingWorldConfig } from '../experiments/livingWorld';
 
 function habitat() {

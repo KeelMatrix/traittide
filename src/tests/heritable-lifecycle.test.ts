@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../engine/Simulation';
 import { cloneConfig, DEFAULT_CONFIG } from '../experiments/config';
-import { parseExperiment, runExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
+import { runExperiment } from '../experiments/ExperimentRunner';
 import { DEFAULT_GENOME, validateGenome } from '../evolution/Genome';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 

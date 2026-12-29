@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../engine/Simulation';
 import { presetConfig, validateConfig } from '../experiments/config';
-import { parseExperiment, runExperiment, toCSV, validateCommands } from '../experiments/ExperimentRunner';
+import { parseExperiment, toCSV } from '../experiments/experimentFile';
+import { runExperiment } from '../experiments/ExperimentRunner';
+import { validateCommands } from '../experiments/resultValidation';
 import type { ExperimentConfig, ExperimentResult, ExternalCommand } from '../engine/types';
 import { DEFAULT_GENOME, genomeToParameters } from '../evolution/Genome';
 import { compareExperimentEvidence } from '../experiments/StudyVerification';
@@ -206,10 +208,11 @@ describe('recorded environmental command replay', () => {
     ['unknown setting', [{ tick: 0, type: 'environment', values: { speed: 50 } }]],
     ['invalid setting range', [{ tick: 0, type: 'environment', values: { metabolism: -1 } }]],
     ['missing values', [{ tick: 0, type: 'environment' }]],
+    ['habitat edit in a classic world', [{ tick: 12, type: 'habitat', values: { tool: 'plant', cells: [0] } }]],
   ];
 
   it.each(malformed)('rejects malformed commands: %s', (_label, commands) => {
-    expect(() => validateCommands(commands, 12)).toThrow();
+    expect(() => validateCommands(commands, 12, baseline.config.world)).toThrow();
     const result = copyResult();
     Object.assign(result, { commands });
     expect(() => parseExperiment(JSON.stringify(result))).toThrow();
@@ -217,9 +220,17 @@ describe('recorded environmental command replay', () => {
 
   it('detaches accepted command values from their source', () => {
     const source = [{ tick: 0, type: 'environment', values: { metabolism: 1 } }] satisfies ExternalCommand[];
-    const accepted = validateCommands(source, 0);
+    const accepted = validateCommands(source, 0, baseline.config.world);
     source[0].values.metabolism = 8;
     expect(accepted[0]).toEqual({ tick: 0, type: 'environment', values: { metabolism: 1 } });
+  });
+
+  it('checks brush cells against the actual habitat size before replay', () => {
+    const world = { width: 241, height: 240, obstacles: 0, habitat: { biome: 'meadow', version: 1 } } as const;
+    const commands = [{ tick: 12, type: 'habitat', values: { tool: 'plant', cells: [109] } }];
+    expect(validateCommands(commands, 12, world)).toEqual(commands);
+    commands[0].values.cells = [110];
+    expect(() => validateCommands(commands, 12, world)).toThrow('inside the world');
   });
 });
 

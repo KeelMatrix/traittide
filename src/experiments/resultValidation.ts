@@ -1,8 +1,9 @@
 import { SPECIES, type Behavior, type Counters, type ExperimentConfig, type ExternalCommand, type Metrics } from '../engine/types';
 import { MAX_INTRODUCTIONS, validateHabitatEdit } from '../engine/HabitatEdit';
+import { habitatCellCount } from '../engine/Terrain';
 import { validateLive } from './config';
 
-export function validateCommands(input: unknown, endTick: number): ExternalCommand[] {
+export function validateCommands(input: unknown, endTick: number, world: ExperimentConfig['world']): ExternalCommand[] {
   if (!Array.isArray(input) || input.length > 10000) throw new Error('Commands must be an array with at most 10,000 entries.');
   let lastTick = 0;
   return input.map((entry: unknown) => {
@@ -10,7 +11,10 @@ export function validateCommands(input: unknown, endTick: number): ExternalComma
     const c = entry as Partial<ExternalCommand>;
     if (!Number.isInteger(c.tick) || c.tick! < lastTick || c.tick! > endTick) throw new Error('External commands must have ordered ticks within the run.');
     lastTick = c.tick!;
-    if (c.type === 'habitat') return { tick: lastTick, type: c.type, values: validateHabitatEdit(c.values) };
+    if (c.type === 'habitat') {
+      if (!world.habitat) throw new Error('Habitat edits require a generated habitat.');
+      return { tick: lastTick, type: c.type, values: validateHabitatEdit(c.values, habitatCellCount(world)) };
+    }
     if (c.type === 'environment') return { tick: lastTick, type: c.type, values: validateLive(c.values) };
     throw new Error('Unknown external command.');
   });

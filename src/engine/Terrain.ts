@@ -14,13 +14,16 @@ export interface GeneratedTerrain {
 }
 
 const CELL_SIZE = 24;
+export function habitatCellCount({ width, height }: ExperimentConfig['world']): number {
+  return Math.ceil(width / CELL_SIZE) * Math.ceil(height / CELL_SIZE);
+}
 export function validateHabitat(config: ExperimentConfig): void {
   const { width, height, obstacles, habitat } = config.world;
   if (config.version !== 2) throw new Error('Generated habitat recipes require configuration version 2.');
   if (!habitat || habitat.version !== 1 || !BIOMES.includes(habitat.biome)) throw new Error('Unsupported habitat generator or biome.');
   if (!Number.isInteger(config.seed) || config.seed < 0 || config.seed > 0xffff_ffff) throw new Error('Habitat seed must be an unsigned 32-bit integer.');
   if (![width, height].every(v => Number.isInteger(v) && v >= 240 && v <= 2400)) throw new Error('Habitat dimensions must be integers from 240 to 2400.');
-  const cells = Math.ceil(width / CELL_SIZE) * Math.ceil(height / CELL_SIZE);
+  const cells = habitatCellCount(config.world);
   const within = (n: number, low: number, high: number) => Number.isInteger(n) && n >= low && n <= high;
   if (cells > 8192 || !within(obstacles, 0, 80) || !within(config.resources.count, 1, 1000) || !within(config.agents.population, 0, 500)) {
     throw new Error('Habitat limit: 8192 cells, 80 rocks, 1–1000 food sites and 500 initial creatures.');

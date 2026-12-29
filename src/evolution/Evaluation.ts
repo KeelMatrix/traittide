@@ -1,6 +1,5 @@
 import { Simulation } from '../engine/Simulation';
 import type { Agent, ExperimentConfig } from '../engine/types';
-import type { FitnessFunction } from '../experiments/ExperimentRunner';
 
 /** All measurements concern the forager species, including in mixed ecosystems. */
 export interface ForagerMeasurements {
@@ -38,9 +37,9 @@ export interface SeedEvaluation {
  * Population ratios cap at 1.5, other rewards at 1. Reproduction earns credit
  * only for offspring still alive at the horizon; births alone earn no reward.
  */
-export const sustainableForagerFitness: FitnessFunction<ForagerMeasurements> = {
+export const sustainableForagerFitness = {
   name: 'sustainable-forager-v1',
-  evaluate(metrics): number {
+  evaluate(metrics: ForagerMeasurements): number {
     for (const value of Object.values(metrics)) {
       if (!Number.isFinite(value) || value < 0) throw new Error('Forager fitness requires finite, nonnegative measurements.');
     }

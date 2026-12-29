@@ -1,5 +1,5 @@
 import type { ExperimentResult } from '../engine/types';
-import { parseExperiment } from './ExperimentRunner';
+import { parseExperimentValue, serializeExperiment, experimentSizeWarning } from './experimentFile';
 
 const KEY = 'traittide.runs.v1';
 export function loadRuns(): ExperimentResult[] {
@@ -8,9 +8,8 @@ export function loadRuns(): ExperimentResult[] {
     if (!Array.isArray(entries)) return [];
     return entries.slice(-8).flatMap(entry => {
       try {
-        const r = parseExperiment(JSON.stringify(entry)).result;
-        if (!r || !r.summary || !Array.isArray(r.series) || typeof r.summary.population !== 'number' || !r.summary.counters || !r.summary.species) return [];
-        return [r];
+        const { result } = parseExperimentValue(entry);
+        return result ? [result] : [];
       } catch { return []; }
     });
   } catch { return []; }
@@ -22,4 +21,9 @@ export function storeRuns(runs: ExperimentResult[]): void {
 export function download(name: string, data: string, type = 'application/json'): void {
   const url = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a');
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function downloadResult(name: string, result: ExperimentResult): string | null {
+  const json = serializeExperiment(result);
+  download(name, json);
+  return experimentSizeWarning(json);
 }

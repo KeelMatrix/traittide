@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseEvolutionArgs } from '../../scripts/evolve';
 import type { EvolutionReport } from '../evolution/Evolution';
-import { parseExperiment, runExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
+import { runExperiment } from '../experiments/ExperimentRunner';
 import { validateConfig } from '../experiments/config';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));

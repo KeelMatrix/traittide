@@ -2,7 +2,8 @@ import { MAX_WORLD_TICKS } from '../engine/Checkpoint';
 import { Simulation } from '../engine/Simulation';
 import { SimulationClock } from '../engine/SimulationClock';
 import { PausedHabitatHistory } from '../engine/HabitatHistory';
-import { applyExternalCommand, validateCommands } from '../experiments/ExperimentRunner';
+import { applyExternalCommand } from '../experiments/ExperimentRunner';
+import { validateCommands } from '../experiments/resultValidation';
 import type { ExternalCommand } from '../engine/types';
 import type { StoryTracking, WorkerCommand, WorkerResponse } from './protocol';
 
@@ -50,8 +51,8 @@ scope.onmessage = ({ data }) => {
       const next = data.type === 'restore' ? Simulation.restore(data.checkpoint) : new Simulation(data.config);
       const tracking = data.type === 'restore' ? data.tracking : undefined;
       if (tracking) next.trackStories(tracking.creatureIds, tracking.familyIds);
-      if (data.type === 'batch' && (!Number.isInteger(data.ticks) || data.ticks < 0 || data.ticks > 1e7)) throw new Error('Batch length must be 0–10,000,000 ticks.');
-      const nextCommands = data.type === 'batch' ? validateCommands(data.commands ?? [], data.ticks) : [];
+      if (data.type === 'batch' && (!Number.isInteger(data.ticks) || data.ticks < 0 || data.ticks > MAX_WORLD_TICKS)) throw new Error('Batch length must be 0–10,000,000 ticks.');
+      const nextCommands = data.type === 'batch' ? validateCommands(data.commands ?? [], data.ticks, next.config.world) : [];
       const speed = clock?.speed ?? 1;
       observation = tracking;
       sim = next; clock = new SimulationClock(sim.config.simulation.fixedDeltaTime); clock.setSpeed(speed);

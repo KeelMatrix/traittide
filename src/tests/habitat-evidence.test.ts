@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { Simulation } from '../engine/Simulation';
 import { cloneConfig, DEFAULT_CONFIG } from '../experiments/config';
-import { applyExternalCommand, parseExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
+import { applyExternalCommand } from '../experiments/ExperimentRunner';
 import { naturalConfigurations, prepareNaturalCondition } from '../experiments/NaturalSelection';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import { SPECIES, type AgentController } from '../engine/types';

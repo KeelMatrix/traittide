@@ -1,13 +1,14 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { readBoundedFile } from './boundedFile';
 import { dirname, resolve } from 'node:path';
-import { parseExperiment, runExperiment } from '../src/experiments/ExperimentRunner';
+import { runExperiment } from '../src/experiments/ExperimentRunner';
+import { MAX_EXPERIMENT_BYTES, parseExperiment, serializeExperiment, experimentSizeWarning } from '../src/experiments/experimentFile';
 import { cloneConfig, presetConfig, validateConfig } from '../src/experiments/config';
 import { communityPreset, livingWorldConfig } from '../src/experiments/livingWorld';
 import { environmentMode } from '../src/engine/Environment';
 import { BIOMES, type Biome } from '../src/engine/Terrain';
 import type { ExperimentResult } from '../src/engine/types';
-import { MAX_CHECKPOINT_BYTES } from '../src/engine/Checkpoint';
+import { MAX_CHECKPOINT_BYTES, MAX_WORLD_TICKS } from '../src/engine/Checkpoint';
 import { validatePersonalWorld, trackingIds } from '../src/experiments/personalWorld';
 import { Simulation } from '../src/engine/Simulation';
 import { compareExperimentEvidence } from '../src/experiments/StudyVerification';
@@ -110,9 +111,11 @@ async function main(): Promise<void> {
   if (args.has('input') && args.has('output') && resolve(args.get('input')!) === resolve(args.get('output')!)) throw new Error('Input and output paths must differ.');
 
   const scenario = args.get('scenario') ?? 'balanced';
-  const imported = args.has('input') ? parseExperiment((await readFile(args.get('input')!, 'utf8')).replace(/^\uFEFF/, '')) : undefined;
+  const imported = args.has('input')
+    ? parseExperiment(await readBoundedFile(args.get('input')!, MAX_EXPERIMENT_BYTES, 'Experiment', '20 MB'))
+    : undefined;
   const base = imported?.config ?? (biome ? livingWorldConfig(biome, 42, mode, community) : presetConfig(ALIASES[scenario] ?? scenario));
-  const ticks = args.has('ticks') ? integer(args.get('ticks')!, 'ticks', 10_000_000) : imported?.result?.ticks ?? 10_000;
+  const ticks = args.has('ticks') ? integer(args.get('ticks')!, 'ticks', MAX_WORLD_TICKS) : imported?.result?.ticks ?? 10_000;
   const batch = args.has('seeds');
   const seedValues = batch ? args.get('seeds')!.split(',') : [args.get('seed') ?? String(base.seed)];
   if (seedValues.length > 1000) throw new Error('--seeds supports at most 1,000 seeds per batch.');
@@ -140,7 +143,9 @@ async function main(): Promise<void> {
     results.push(result);
   }
 
-  const json = `${JSON.stringify(batch ? results : results[0], null, 2)}\n`;
+  const json = (batch ? JSON.stringify(results) : serializeExperiment(results[0])) + '\n';
+  const warning = !batch && experimentSizeWarning(json);
+  if (warning) process.stderr.write(`Warning: ${warning}\n`);
   const output = args.get('output');
   if (output) {
     await mkdir(dirname(resolve(output)), { recursive: true });

@@ -6,7 +6,7 @@ import type { Agent } from '../engine/types';
 import { genomeToParameters, type Genome } from '../evolution/Genome';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import { cloneConfig, DEFAULT_CONFIG, validateConfig } from '../experiments/config';
-import { parseExperiment } from '../experiments/ExperimentRunner';
+import { parseExperiment } from '../experiments/experimentFile';
 
 const genes = (value: number): Genome => [value, value, value, value, value, value, value, value];
 function agent(id: number, lineageId: number, genome: Genome, generation = 0, energy = 100): Agent {

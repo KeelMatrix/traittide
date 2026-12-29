@@ -1,4 +1,5 @@
 import { MAX_CHECKPOINT_BYTES, validateCheckpoint, type WorldCheckpoint } from '../engine/Checkpoint';
+import { exceedsByteLimit } from './jsonSize';
 
 export interface Bookmark { id: number; name: string }
 export interface WorldJournal { creatures: Bookmark[]; families: Bookmark[] }
@@ -61,7 +62,7 @@ export function validatePersonalWorld(value: unknown): PersonalWorld {
   return personalWorld(file.name, file.view as WorldView, validateCheckpoint(file.checkpoint));
 }
 export function parsePersonalWorld(text: string): PersonalWorld {
-  if (text.length > MAX_CHECKPOINT_BYTES || new TextEncoder().encode(text).byteLength > MAX_CHECKPOINT_BYTES)
+  if (exceedsByteLimit(text, MAX_CHECKPOINT_BYTES))
     throw new Error('Personal world exceeds the 16 MiB limit.');
   let value: unknown;
   try { value = JSON.parse(text.replace(/^\uFEFF/, '')); }

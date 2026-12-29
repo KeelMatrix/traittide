@@ -3,7 +3,7 @@ import { CYCLE_TICKS, EnvironmentDynamics, REGIONS, environmentAtTick, localRege
 import { Simulation } from '../engine/Simulation';
 import { SimulationClock } from '../engine/SimulationClock';
 import { livingWorldConfig } from '../experiments/livingWorld';
-import { parseExperiment, toCSV } from '../experiments/ExperimentRunner';
+import { parseExperiment, toCSV } from '../experiments/experimentFile';
 import { studyCSV, StudyRunner } from '../experiments/Study';
 import { naturalConfigurations, naturalSelectionCSV, prepareNaturalCondition } from '../experiments/NaturalSelection';
 import type { Biome } from '../engine/Terrain';

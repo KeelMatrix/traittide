@@ -3,13 +3,13 @@ import { Activity, ArrowDownToLine, ArrowUpFromLine, ArrowUpRight, BookOpen, Che
 import { DEFAULT_CONFIG, cloneConfig, validateConfig } from './experiments/config';
 import type { ExperimentConfig, ExperimentResult } from './engine/types';
 import { compareExperimentEvidence } from './experiments/StudyVerification';
-import { parseExperiment, toCSV } from './experiments/ExperimentRunner';
-import { download, loadRuns, storeRuns } from './experiments/storage';
+import { MAX_EXPERIMENT_BYTES, parseExperiment, toCSV } from './experiments/experimentFile';
+import { download, downloadResult, loadRuns, storeRuns } from './experiments/storage';
 import { clearError, exportResult, getStore, onBatchComplete, send, startWorker, stopWorker, suspendLiveWorld, useSimulation } from './store';
 import { SimulationViewport } from './components/SimulationViewport';
 import { MetricsDashboard } from './components/MetricsDashboard';
 import { BUILTIN_CONTROLLERS } from './agents/controllers';
-import { ENGINE_VERSION } from './engine/Simulation';
+import { ENGINE_VERSION } from './engine/types';
 import { freezeAgentStrategy } from './analytics/LineageResearch';
 import { useStudy } from './useStudy';
 import { LivingWorld, WorldSelection } from './components/LivingWorlds';
@@ -216,7 +216,16 @@ export default function App() {
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
   }, [activeConfig, restart, newSeed, showExperiments, showHelp, workspace, showSelection, preview.select, changeView, chooseAnotherWorld]);
   async function exportData(kind: 'json' | 'csv' | 'save') {
-    try { const r = await exportResult(); if (kind === 'save') saveRun(r); else download(`traittide-${r.config.seed}-${r.ticks}.${kind}`, kind === 'json' ? JSON.stringify(r, null, 2) : toCSV(r), kind === 'csv' ? 'text/csv' : 'application/json'); }
+    try {
+      const result = await exportResult();
+      const name = `traittide-${result.config.seed}-${result.ticks}`;
+      if (kind === 'save') saveRun(result);
+      else if (kind === 'csv') download(`${name}.csv`, toCSV(result), 'text/csv');
+      else {
+        const warning = downloadResult(`${name}.json`, result);
+        if (warning) setLocalError(warning);
+      }
+    }
     catch (e) { setLocalError((e as Error).message); }
   }
   const runBatch = (ticks: number, result?: ExperimentResult) => {
@@ -255,10 +264,10 @@ export default function App() {
       setNotice(null);
       setLocalError(null);
       try {
-        if (file.size > 20_000_000) throw new Error('File exceeds the 20 MB limit.');
+        if (file.size > MAX_EXPERIMENT_BYTES) throw new Error('File exceeds the 20 MB limit.');
         const text = await file.text();
         if (!owned()) return;
-        const parsed = parseExperiment(text.replace(/^\uFEFF/, ''));
+        const parsed = parseExperiment(text);
         setDraft(browserConfig(parsed.config));
         setImported(parsed.result ?? null);
         setNotice(parsed.result ? 'Result imported. Apply configuration, or reproduce its command sequence in Experiments.' : 'Configuration imported as a draft. Apply & restart to use it.');

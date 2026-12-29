@@ -5,6 +5,7 @@ import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import type { GeneticsState } from '../analytics/Genetics';
 import { collectMetrics } from '../analytics/Metrics';
 import { validateCommands, validateMetricHistory, validateMetrics } from '../experiments/resultValidation';
+import { exceedsByteLimit } from '../experiments/jsonSize';
 import { cloneConfig, validateConfig } from '../experiments/config';
 import { validateGeneticsState, validateIntroductionEvidence } from '../experiments/geneticsPersistence';
 import { validateGenome } from '../evolution/Genome';
@@ -230,12 +231,11 @@ export function validateCheckpoint(input: unknown, controllers: readonly AgentCo
     check(controller && cp.controllerVersions[entry.id] === controller.version, `controller version for ${entry.id}`);
   }
   for (const [id,version] of Object.entries(cp.controllerVersions)) check(id.length <= 80 && typeof version === 'string' && version.length <= 80,'controller registry entry');
-  const commands = validateCommands(cp.commands, cp.tick);
+  const commands = validateCommands(cp.commands, cp.tick, initialConfig.world);
   const active = cloneConfig(initialConfig);
   let introduced = 0;
   for (const command of commands) {
     if (command.type === 'habitat') {
-      check(active.world.habitat, 'habitat edit in a classic world');
       if (command.values.tool === 'introduce') introduced += command.values.cells.length;
     } else {
       const { regeneration, metabolism, predatorEfficiency } = command.values;
@@ -291,7 +291,7 @@ export function validateCheckpoint(input: unknown, controllers: readonly AgentCo
 }
 
 function checkSize(text: string): void {
-  if (text.length > MAX_CHECKPOINT_BYTES || new TextEncoder().encode(text).byteLength > MAX_CHECKPOINT_BYTES)
+  if (exceedsByteLimit(text, MAX_CHECKPOINT_BYTES))
     throw new Error('World checkpoint exceeds the 16 MiB import limit.');
 }
 

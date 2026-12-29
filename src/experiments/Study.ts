@@ -3,7 +3,7 @@ import { BUILTIN_CONTROLLERS } from '../agents/controllers';
 import { ENGINE_VERSION } from '../engine/Simulation';
 import type { ExperimentConfig } from '../engine/types';
 import { GENETICS_VERSION } from '../evolution/HereditaryGenetics';
-import { parseExperiment } from './ExperimentRunner';
+import { parseExperimentValue } from './experimentFile';
 import { prepareNaturalCondition, naturalConfigurations, type NaturalSelectionCondition } from './NaturalSelection';
 import { validateConfig } from './config';
 
@@ -116,7 +116,7 @@ export function parseStudy(text: string): StudyReport {
     const job = jobs[index];
     if (row?.name !== job.name) throw new Error('Study conditions must match the scheduled order.');
     if (row.result?.ticks !== setup.ticks || row.result?.commands?.length !== 0) throw new Error('Study run horizon or commands do not match the plan.');
-    const result = parseExperiment(JSON.stringify(row.result)).result;
+    const result = parseExperimentValue(row.result).result;
     if (!result?.genetics || JSON.stringify(result.config) !== JSON.stringify(validateConfig(job.config)) ||
         result.summary.population !== result.config.agents.population + result.summary.births - result.summary.deaths) {
       throw new Error('Study run configuration or population is inconsistent.');

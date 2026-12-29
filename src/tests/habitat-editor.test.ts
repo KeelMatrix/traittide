@@ -3,7 +3,8 @@ import { BIOMES, cellAt, type Biome } from '../engine/Terrain';
 import { Simulation } from '../engine/Simulation';
 import { PausedHabitatHistory } from '../engine/HabitatHistory';
 import { livingWorldConfig } from '../experiments/livingWorld';
-import { parseExperiment, runExperiment, toCSV } from '../experiments/ExperimentRunner';
+import { parseExperiment, toCSV } from '../experiments/experimentFile';
+import { runExperiment } from '../experiments/ExperimentRunner';
 import { buildLineageSummaries } from '../analytics/LineageResearch';
 import type { AgentController } from '../engine/types';
 
