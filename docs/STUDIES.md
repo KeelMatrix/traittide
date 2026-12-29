@@ -18,7 +18,7 @@ The outcome table includes every planned seed and condition. Final population, h
 
 Under **Inspect a matched seed pair**, select a seed with both conditions complete. The two plots share scales across conditions and show only recorded samples. Expand **Sample values** for the same observations in a table. A bounded history can omit early samples while still keeping its separately recorded initial and final measurements. **Initial and final genes** shows normalized means and variances. **Recorded founder lineages** shows living members, births and deaths by founder. The hereditary outcomes table separates heritable births, changed offspring and maximum generation from ecosystem totals.
 
-Paired differences are enabled minus disabled for each seed. Only completed matched pairs contribute. The isogenic reference has its own rows and stays outside that comparison. Each metric includes its sample size, excluded count, arithmetic mean and sample standard deviation (divide by N−1). Sample standard deviation requires at least two usable pairs. Gene means, variances and diversity are undefined when no heritable foragers remain. A pair with either value undefined is excluded from that metric.
+Paired differences are enabled minus disabled for each seed. Only completed matched pairs contribute. The isogenic reference has its own rows and stays outside that comparison. Each metric includes its sample size, excluded count, arithmetic mean and sample standard deviation (divide by N−1). Sample standard deviation requires at least two usable pairs. Extinction is undefined when no heritable founders were present. Gene means, variances and diversity are undefined when no heritable foragers remain. A pair with either value undefined is excluded from that metric.
 
 These differences describe this sample. Mutation, selection, drift and mortality can all affect the results. The study makes no automatic adaptation or significance claim.
 
@@ -36,7 +36,9 @@ Use `--seeds` for a paired study. The `--seed` option selects the single-seed wo
 
 A study accepts 1–12 distinct unsigned 32-bit seeds, 1–18,000 ticks per condition, 1–500 starting agents, and a population cap of at most 2,000. It retains up to 160 history samples per condition. Work is bounded by 120,000 total ticks and 80 million ticks multiplied by the configured population cap. The CLI's `--max-work` budget may impose a smaller limit.
 
-Version 1 study JSON contains setup, engine and genetics versions, status, and each completed result with its controller versions and fingerprints. An imported report must match the plan, horizon and initial conditions. The workbench derives summaries from the validated runs. CSV contains a row for every planned condition and leaves missing measurements blank.
+Version 2 study JSON contains setup, engine and genetics versions, status, and each completed result with its controller versions and fingerprints. An imported report must match the plan, horizon and initial conditions. The workbench derives summaries from the validated runs. CSV contains a row for every planned condition and leaves missing measurements blank.
+
+The browser and CLI export compact JSON. Both warn if a report exceeds the 20 MB (20,000,000 UTF-8 bytes) import limit. The file retains every completed condition. To keep large studies verifiable in TraitTide, run smaller groups of seeds.
 
 ## Verify saved evidence
 

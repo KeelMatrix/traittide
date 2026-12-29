@@ -3,7 +3,8 @@ import { environmentMode, type EnvironmentMode } from '../engine/Environment';
 import type { ExperimentConfig } from '../engine/types';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import { cloneConfig, PRESETS, presetConfig } from '../experiments/config';
-import { aggregateStudy, parseStudySeeds, STUDY_LIMITS, STUDY_METRICS, studyCSV, studyValues, studyWork, validateStudySetup, type StudySetup } from '../experiments/Study';
+import { serializeExperiment } from '../experiments/experimentFile';
+import { aggregateStudy, parseStudySeeds, serializeStudy, STUDY_LIMITS, STUDY_METRICS, studyCSV, studyValues, studyWork, validateStudySetup, type StudyReport, type StudySetup } from '../experiments/Study';
 import { download } from '../experiments/storage';
 import type { useStudy } from '../useStudy';
 import { CONDITION_LABELS as conditions, StudyPairEvidence } from './StudyPairEvidence';
@@ -33,7 +34,13 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
   useLayoutEffect(() => invalidateImport, [invalidateImport]);
   const aggregate = useMemo(() => report && aggregateStudy(report), [report]);
   const [configError, setConfigError] = useState('');
+  const [exportWarning, setExportWarning] = useState<string>();
   const [plotMetric, setPlotMetric] = useState<'population' | 'foragers' | 'diversity'>('population');
+  function downloadStudy(name: string, evidence: StudyReport) {
+    const { json, warning } = serializeStudy(evidence);
+    download(name, json);
+    setExportWarning(warning);
+  }
   function load(setup: StudySetup) {
     setSource('report');
     setClimate('source');
@@ -118,11 +125,12 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
       {study.importing && <span role="status">Reading study file…</span>}
       {running && <button className="secondary" disabled={study.cancelling} onClick={study.cancel}>{study.cancelling ? 'Cancelling…' : verification ? 'Cancel verification' : 'Cancel study'}</button>}
       {report && <>
-        <button className="secondary small" onClick={() => download('traittide-study.json', JSON.stringify(report, null, 2))}>Export study JSON</button>
+        <button className="secondary small" onClick={() => downloadStudy('traittide-study.json', report)}>Export study JSON</button>
         <button className="secondary small" onClick={() => download('traittide-study.csv', studyCSV(report), 'text/csv')}>Export study CSV</button>
         <button className="secondary small" disabled={running || !report.runs.length} onClick={() => study.start(report.setup, report)}>Verify saved measurements</button>
       </>}
     </div>
+    {exportWarning && <p role="alert">{exportWarning}</p>}
     {report && <p>{study.origin === 'imported' ? 'Imported evidence' : study.origin === 'stored' ? 'Evidence loaded from browser storage' : 'Freshly computed evidence'}.</p>}
     {report && verification && <section className="study-evidence" aria-label="Measurement verification">
       <h4>Measurement verification</h4>
@@ -136,7 +144,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
           {verification.comparison.differences.map(diff => <li key={diff.field}><code>{diff.field}</code> · saved {diff.saved} · recomputed {diff.recomputed}</li>)}
         </ul>}
       </div>}
-      {verification.recomputed.runs.length > 0 && <button className="secondary small" onClick={() => download('traittide-study-recomputed.json', JSON.stringify(verification.recomputed, null, 2))}>Export recomputed evidence</button>}
+      {verification.recomputed.runs.length > 0 && <button className="secondary small" onClick={() => downloadStudy('traittide-study-recomputed.json', verification.recomputed)}>Export recomputed evidence</button>}
       <p>The original report remains below. Verification replays saved conditions only. Start a new study to run the full plan.</p>
     </section>}
     {report ? <>
@@ -166,9 +174,9 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
           <tbody>{report.setup.seeds.flatMap(seed => conditionIds.map(condition => {
             const run = report.runs.find(item => item.result.config.seed === seed && item.name === condition), values = run && studyValues(run);
             return <tr key={`${seed}-${condition}`}><th scope="row">{seed}</th><td>{conditions[condition]}</td><td>{run ? 'Completed' : running ? 'Pending' : 'Unfinished'}</td>
-              <td>{display(values?.population)}</td><td>{display(values?.foragers)}</td><td>{values ? values.extinction ? 'Yes' : 'No' : '—'}</td>
+              <td>{display(values?.population)}</td><td>{display(values?.foragers)}</td><td>{values?.extinction == null ? '—' : values.extinction ? 'Yes' : 'No'}</td>
               <td>{display(values?.births)}</td><td>{display(values?.deaths)}</td><td>{display(values?.lineages)}</td><td>{display(values?.diversity)}</td>
-              <td>{run ? <button className="text-button" aria-label={`Export result for seed ${seed}, ${conditions[condition]}`} onClick={() => download(`traittide-${seed}-${condition}.json`, JSON.stringify(run.result, null, 2))}>{run.result.stateHash}</button> : '—'}</td>
+              <td>{run ? <button className="text-button" aria-label={`Export result for seed ${seed}, ${conditions[condition]}`} onClick={() => download(`traittide-${seed}-${condition}.json`, serializeExperiment(run.result))}>{run.result.stateHash}</button> : '—'}</td>
             </tr>;
           }))}</tbody>
         </table>
@@ -181,7 +189,7 @@ export function StudyWorkbench({ draft, study }: { draft: ExperimentConfig; stud
             {report.setup.seeds.map(seed => <td key={seed}>{display(metric.differences.find(row => row.seed === seed)?.value)}</td>)}
             <td>{metric.count}</td><td>{metric.excluded}</td><td>{display(metric.mean)}</td><td>{display(metric.sd)}</td>
           </tr>)}</tbody></table></div>
-        <p>A dash marks unavailable measurements. Diversity is undefined for an empty forager population. Sample SD requires at least two paired observations.</p></>}
+        <p>A dash marks unavailable measurements. Extinction requires at least one founder. Diversity requires living foragers. Sample SD requires at least two paired observations.</p></>}
     </> : <p>Start a study or import a report to see measured outcomes.</p>}
     <p>Enabled and disabled runs share their initial environment, scheduled dry spells and founder genomes. Ecological random draws can differ after trajectories diverge. Mutation, selection, mortality and drift can all affect these outcomes.</p>
   </section>;

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { presetConfig } from '../experiments/config';
-import { aggregateStudy, parseStudy, parseStudySeeds, studyCSV, StudyRunner, type StudySetup } from '../experiments/Study';
+import { aggregateStudy, parseStudy, parseStudySeeds, serializeStudy, STUDY_LIMITS, studyCSV, StudyRunner, type StudySetup } from '../experiments/Study';
 import { DEFAULT_GENETICS_PARAMETERS } from '../evolution/HereditaryGenetics';
 import type { StudyCommand, StudyUpdate } from '../workers/StudyWorker';
 
@@ -25,6 +25,27 @@ it('reproduces complete results across chunk sizes and validates round-trip expo
   expect(parseStudy(JSON.stringify(a))).toEqual(a);
   expect(a.runs[0].founderGenomeHash).toBe(a.runs[1].founderGenomeHash);
   expect(a.runs[0].initialEnvironmentHash).toBe(a.runs[2].initialEnvironmentHash);
+});
+it('fits compact study exports to the UTF-8 import budget and warns without truncating larger evidence', () => {
+  const input = setup();
+  input.config.name = '潮汐';
+  const runner = new StudyRunner(input);
+  runner.advance(35);
+  runner.stop('cancelled');
+  const report = runner.report;
+  const original = STUDY_LIMITS.bytes;
+  try {
+    // Exercise the byte boundary without a 20 MB fixture or a long simulation.
+    STUDY_LIMITS.bytes = Buffer.byteLength(JSON.stringify(report) + '\n');
+    expect(() => parseStudy(JSON.stringify(report, null, 2))).toThrow('import limit');
+    const { json, warning } = serializeStudy(report);
+    expect(warning).toBeUndefined();
+    expect(parseStudy(json)).toEqual(report);
+    STUDY_LIMITS.bytes--;
+    expect(json.length).toBeLessThan(STUDY_LIMITS.bytes);
+    expect(serializeStudy(report)).toEqual({ json, warning: expect.stringContaining('import limit') });
+    expect(() => parseStudy(json)).toThrow('import limit');
+  } finally { STUDY_LIMITS.bytes = original; }
 });
 it('uses matched paired differences and excludes undefined diversity and unfinished runs', () => {
   const report = finished(35);

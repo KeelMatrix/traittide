@@ -4,6 +4,7 @@ import { ENGINE_VERSION } from '../engine/Simulation';
 import type { ExperimentConfig } from '../engine/types';
 import { GENETICS_VERSION } from '../evolution/HereditaryGenetics';
 import { parseExperimentValue } from './experimentFile';
+import { exceedsByteLimit } from './jsonSize';
 import { prepareNaturalCondition, naturalConfigurations, type NaturalSelectionCondition } from './NaturalSelection';
 import { validateConfig } from './config';
 
@@ -100,8 +101,16 @@ export class StudyRunner {
     this.reference = undefined;
   }
 }
+/** Indentation alone can push a valid study past the import limit. Keep all evidence even for larger exports. */
+export function serializeStudy(report: StudyReport) {
+  const json = JSON.stringify(report) + '\n';
+  const warning = exceedsByteLimit(json, STUDY_LIMITS.bytes)
+    ? 'The exported study exceeds the 20 MB import limit. Its data is intact, but TraitTide cannot reopen or verify this file.'
+    : undefined;
+  return { json, warning };
+}
 export function parseStudy(text: string): StudyReport {
-  if (text.length > STUDY_LIMITS.bytes) throw new Error('Study exceeds the 20 MB import limit.');
+  if (exceedsByteLimit(text, STUDY_LIMITS.bytes)) throw new Error('Study exceeds the 20 MB import limit.');
   const input: unknown = JSON.parse(text);
   if (!input || typeof input !== 'object') throw new Error('Invalid study file.');
   const candidate = input as StudyReport;
@@ -117,9 +126,8 @@ export function parseStudy(text: string): StudyReport {
     if (row?.name !== job.name) throw new Error('Study conditions must match the scheduled order.');
     if (row.result?.ticks !== setup.ticks || row.result?.commands?.length !== 0) throw new Error('Study run horizon or commands do not match the plan.');
     const result = parseExperimentValue(row.result).result;
-    if (!result?.genetics || JSON.stringify(result.config) !== JSON.stringify(validateConfig(job.config)) ||
-        result.summary.population !== result.config.agents.population + result.summary.births - result.summary.deaths) {
-      throw new Error('Study run configuration or population is inconsistent.');
+    if (!result?.genetics || JSON.stringify(result.config) !== JSON.stringify(job.config)) {
+      throw new Error('Study run configuration is inconsistent.');
     }
     const prepared = prepareNaturalCondition(job, job.name === 'mutation-enabled' ? undefined : reference);
     if (job.name === 'mutation-enabled') reference = prepared.initial;
@@ -150,8 +158,9 @@ export function completedStudyPairs(report: Pick<StudyReport, 'setup' | 'runs'>)
 }
 export function studyValues(run: NaturalSelectionCondition): Record<StudyMetric, number | null> {
   const { summary, genetics } = run.result;
-  const genes = genetics!.final;
-  return { population: summary.population, foragers: genes.population, extinction: Number(genes.population === 0),
+  const { initial, final: genes } = genetics!;
+  const extinction = initial.population ? Number(genes.population === 0) : null;
+  return { population: summary.population, foragers: genes.population, extinction,
     births: summary.births, deaths: summary.deaths, lineages: genes.livingLineages, diversity: genes.population ? genes.diversity : null };
 }
 export function aggregateStudy(report: Pick<StudyReport, 'setup' | 'runs'>) {

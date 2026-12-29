@@ -24,8 +24,8 @@ export interface NaturalSelectionReport {
 }
 
 /** Compact non-cryptographic audit token, using the simulation's FNV-1a convention. */
-function fingerprint(value: unknown): string {
-  const text = JSON.stringify(value); let hash = 2166136261;
+function fingerprint(text: string): string {
+  let hash = 2166136261;
   for (let index = 0; index < text.length; index++) { hash ^= text.charCodeAt(index); hash = Math.imul(hash, 16777619); }
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
@@ -64,7 +64,7 @@ export function prepareNaturalCondition(condition: NaturalConfiguration, referen
         (condition.name === 'mutation-disabled' && initial.founders !== reference.founders))) {
       throw new Error('Control does not match the required initial environment or founder genomes.');
     }
-    const initialEnvironmentHash = fingerprint(environment), founderGenomeHash = fingerprint(genetics.founders);
+    const initialEnvironmentHash = fingerprint(initial.environment), founderGenomeHash = fingerprint(initial.founders);
     return { simulation, initial, initialEnvironmentHash, founderGenomeHash,
       finish: (createdAt: string): NaturalSelectionCondition => ({
         name: condition.name, result: simulation.result(createdAt), initialEnvironmentHash, founderGenomeHash,

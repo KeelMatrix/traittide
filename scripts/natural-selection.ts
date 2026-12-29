@@ -1,4 +1,4 @@
-import { mkdir, open, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExperimentConfig } from '../src/engine/types';
@@ -7,8 +7,9 @@ import { environmentMode } from '../src/engine/Environment';
 import { communityPreset, livingWorldConfig } from '../src/experiments/livingWorld';
 import { BIOMES, type Biome } from '../src/engine/Terrain';
 import { naturalSelectionCSV, runNaturalSelection } from '../src/experiments/NaturalSelection';
-import { StudyRunner, STUDY_LIMITS, parseStudy, parseStudySeeds, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
+import { StudyRunner, STUDY_LIMITS, parseStudy, parseStudySeeds, serializeStudy, studyCSV, validateStudySetup, type StudySetup } from '../src/experiments/Study';
 import { compareStudyEvidence, verificationTicks } from '../src/experiments/StudyVerification';
+import { readBoundedFile } from './boundedFile';
 
 export const NATURAL_SELECTION_HELP = `TraitTide hereditary ecology experiments
 
@@ -177,20 +178,7 @@ async function save(path: string, contents: string): Promise<void> {
 }
 
 async function verifyStudyFile(path: string) {
-  const file = await open(path, 'r');
-  let saved;
-  try {
-    // Bound the read itself even if another process replaces or grows the file.
-    const bytes = Buffer.alloc(STUDY_LIMITS.bytes + 1);
-    let length = 0;
-    while (length < bytes.length) {
-      const { bytesRead } = await file.read(bytes, length, bytes.length - length);
-      if (bytesRead === 0) break;
-      length += bytesRead;
-    }
-    if (length > STUDY_LIMITS.bytes) throw new Error('Study exceeds the 20 MB import limit.');
-    saved = parseStudy(bytes.toString('utf8', 0, length).replace(/^\uFEFF/, ''));
-  } finally { await file.close(); }
+  const saved = parseStudy(await readBoundedFile(path, STUDY_LIMITS.bytes, 'Study', '20 MB'));
   const runner = new StudyRunner(saved.setup);
   const target = verificationTicks(saved);
   const cancel = () => runner.stop('cancelled');
@@ -229,9 +217,10 @@ async function main(): Promise<void> {
         runner.advance(24);
         await new Promise<void>(done => setImmediate(done));
       }
-      const json = JSON.stringify(runner.report, null, 2) + '\n';
+      const { json, warning } = serializeStudy(runner.report);
       if (args.stdout) process.stdout.write(json);
       else await save(args.output, json);
+      if (warning) process.stderr.write(warning + '\n');
       if (args.csv) await save(args.csv, studyCSV(runner.report));
       if (args.configuration) await save(args.configuration, JSON.stringify(args.study.config, null, 2) + '\n');
       process.stderr.write(`Study ${runner.report.status}. ${runner.doneTicks}/${runner.totalTicks} ticks completed.\n`);

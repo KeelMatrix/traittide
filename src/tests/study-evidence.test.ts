@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { parseNaturalSelectionArgs } from '../../scripts/natural-selection';
-import { completedStudyPairs, parseStudy, StudyRunner, studyValues, type StudySetup } from '../experiments/Study';
+import { aggregateStudy, completedStudyPairs, parseStudy, studyCSV, StudyRunner, studyValues, type StudySetup } from '../experiments/Study';
 import { compareStudyEvidence, verificationTicks } from '../experiments/StudyVerification';
 import { hereditaryObservations, retainedEvidence } from '../experiments/StudyEvidence';
 
@@ -68,12 +68,20 @@ it('uses recorded endpoints and distinguishes extinction and absent founders', (
   expect(genetics.final.population).toBe(0);
   expect(hereditaryObservations(genetics)).toContain('The hereditary population became extinct.');
   expect(hereditaryObservations(genetics)[0]).toMatch(/no opportunity/);
-  expect(studyValues(extinct).diversity).toBeNull();
+  expect(studyValues(extinct)).toMatchObject({ extinction: 1, diversity: null });
   expect(retainedEvidence(genetics).map(sample => sample.tick)).toEqual([0, 300, 360]);
   expect(genetics.history.map(sample => sample.tick)).toEqual([300, 360]);
   setup.config.agents.cooperativeRatio = 1;
-  const noFounders = run(setup, 120).runs[0].result.genetics!;
+  const absent = run(setup, 120);
+  const noFounders = absent.runs[0].result.genetics!;
   expect(noFounders.initial.population).toBe(0);
   expect(hereditaryObservations(noFounders)).toContain('No heritable founders were present.');
   expect(hereditaryObservations(noFounders)).not.toContain('The hereditary population became extinct.');
+  expect(studyValues(absent.runs[0])).toMatchObject({ foragers: 0, extinction: null, diversity: null });
+  const aggregate = aggregateStudy(absent);
+  expect(aggregate.matched).toBe(1);
+  expect(aggregate.metrics.find(metric => metric.key === 'extinction')).toMatchObject({ count: 0, excluded: 1, mean: null });
+  const [header, enabled, disabled] = studyCSV(absent).split('\n').map(line => line.split(','));
+  const extinction = header.indexOf('extinction');
+  expect([enabled[extinction], disabled[extinction]]).toEqual(['', '']);
 });
