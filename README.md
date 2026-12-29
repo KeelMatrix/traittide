@@ -1,5 +1,9 @@
 # TraitTide
 
+[![CI](https://github.com/KeelMatrix/traittide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KeelMatrix/traittide/actions/workflows/ci.yml)
+
+**[Launch TraitTide in your browser](https://keelmatrix.github.io/traittide/)** · [Follow Pip's story](#follow-one-animal-through-two-histories) · [Run locally](#run-it-locally)
+
 **A faster-growing plant left fewer survivors.** Raise its regrowth from 9.999 to 10 units per second and the survivor count falls from **88 to 64** across 32 matched worlds. At the higher rate, the same two animals survive every time. They have the lowest IDs.
 
 TraitTide is an experimental artificial-life sandbox built in TypeScript. It lets you trace an unexpected outcome back to the rules of a simulation, change one condition and replay the same starting world.

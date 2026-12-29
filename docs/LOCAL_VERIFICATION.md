@@ -33,6 +33,17 @@ npm run test:browser -- -- --grep "mutation example"
 
 Automated Chromium tests do not establish usability, compatibility with other browser engines or accessibility with assistive technology.
 
+## GitHub Actions and Pages
+
+The [CI workflow](../.github/workflows/ci.yml) checks pushes, pull requests and merge queue entries. It runs the verification script on Linux with Node.js 24 and 26 and on Windows with Node.js 26. A separate Linux job builds the site and runs Chromium against that exact build. To reproduce the browser job after installing Chromium, run these commands from the repository root.
+
+```sh
+npm run build -- --base /traittide/
+npx playwright test
+```
+
+Playwright serves `dist/` on port 49373. After all checks pass on a push to `main` (including a merge) or a manual run on `main`, the deployment job publishes the tested `dist/` to [GitHub Pages](https://keelmatrix.github.io/traittide/). Only the deployment job has permission to publish.
+
 ## Serve a production build
 
 ```sh
